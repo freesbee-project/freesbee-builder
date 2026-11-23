@@ -1031,5 +1031,32 @@ def test_uart_sensors(tmp_path):
     c = (tmp_path / "b" / "zb_device.c").read_text()
     assert "IOTDRV_SENSOR_CHAN_PM_4_0" in c and "iot_drivers/sps30.h" in c
     d["components"].append({"id": "x", "type": "mhz19", "uart": {"tx": "s8_tx", "rx": "s8_rx"}})
-    with pytest.raises(ConfigError, match="one UART"):
+    with pytest.raises(ConfigError, match="every UART"):
         render(Config.model_validate(d), tmp_path / "c", EX)
+
+
+def test_uart_per_chip(tmp_path):
+    """tlsr8258 has one UART; a chip that lists several takes one component on each, `port:` picks the node."""
+    from types import SimpleNamespace as NS
+    from freesbee_builder.generator import _uart_setup
+    (tmp_path / "u.j2").write_text("{{ tx }} {{ rx }} {{ baud }}")
+    two = [{"node": f"uart{i}", "tx": [f"T{i}"], "rx": [f"R{i}"], "template": "u.j2"} for i in (0, 1)]
+    ctx = NS(chip=NS(name="x", d={"uart": two}, dir=tmp_path), uarts_used={}, overlay=[],
+             gpio=lambda n: (NS(name=n),))
+
+    def comp(i, **u):                       # both UARTs accept T0/T1 and R0/R1
+        return NS(id=i, model_extra={"uart": {"tx": "T0", "rx": "R0", **u}})
+
+    for p in two:
+        p["tx"], p["rx"] = ["T0", "T1"], ["R0", "R1"]
+
+    assert _uart_setup(ctx, comp("a"), 9600)["node"] == "uart0"          # the first free one
+    assert _uart_setup(ctx, comp("b"), 9600)["node"] == "uart1"
+    with pytest.raises(ConfigError, match="every UART"):
+        _uart_setup(ctx, comp("c"), 9600)
+    ctx.uarts_used.clear()
+    with pytest.raises(ConfigError, match="no UART 'uart7'"):
+        _uart_setup(ctx, comp("d", port="uart7"), 9600)
+    _uart_setup(ctx, comp("e", port="uart1"), 9600)
+    with pytest.raises(ConfigError, match="uart1 is taken by component 'e'"):
+        _uart_setup(ctx, comp("f", port="uart1"), 9600)

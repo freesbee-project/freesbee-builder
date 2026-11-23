@@ -50,7 +50,7 @@ pwm:
     PD2: [3]
     PD5: [0]
   template: pwm.dtsi.j2
-# UART0 to a host MCU (tuya_mcu): the pins the pinctrl driver can mux to it
+# UARTs for components (tuya_mcu, sensor_uart): one description or a list of them; the pins the pinctrl driver can mux
 uart:
   node: uart0
   tx: [PA2, PB1, PC2, PD0, PD7]

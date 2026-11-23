@@ -76,6 +76,7 @@ class Ctx:
     customs: list[dict] = field(default_factory=list)
     lights: list[dict] = field(default_factory=list)
     needs_serial: bool = False
+    uarts_used: dict = field(default_factory=dict)    # UART node -> the component on it
     pin_wake: bool = True       # a pin can end the chip's deep sleep (chip.yaml sleep: pin_wake)
 
 
@@ -242,20 +243,35 @@ def _kind_energy_meter(ctx: Ctx, c, spec, bus_label):
 
 
 def _uart_setup(ctx: Ctx, c, default_baud: int) -> dict:
-    """Pins and the overlay of the chip's UART for a component's `uart: {tx, rx, baud}`; the chip's UART description."""
+    """Pins and the overlay of one of the chip's UARTs for a component's `uart: {tx, rx, baud, port}`; returns the
+    UART's description. chip.yaml `uart:` is one description or a list of them (each has `node`, tx/rx pins and
+    a template); `port:` names the node, else the first one no other component uses."""
     uart = c.model_extra.get("uart")
-    if ctx.needs_serial:
-        raise ConfigError(f"component '{c.id}': the chip's one UART is taken by another component")
-    hw = ctx.chip.d.get("uart")
-    if hw is None:
+    d = ctx.chip.d.get("uart")
+    if d is None:
         raise ConfigError(f"component '{c.id}': chip {ctx.chip.name} has no UART description")
+    ports = d if isinstance(d, list) else [d]
     if not isinstance(uart, dict) or "tx" not in uart or "rx" not in uart:
         raise ConfigError(f"component '{c.id}': uart: {{tx: <pin>, rx: <pin>, baud: {default_baud}}} is required")
+    taken = ctx.uarts_used
+    if "port" in uart:
+        hw = next((p for p in ports if p["node"] == uart["port"]), None)
+        if hw is None:
+            raise ConfigError(f"component '{c.id}': chip {ctx.chip.name} has no UART '{uart['port']}', "
+                              f"it has: {', '.join(p['node'] for p in ports)}")
+        if hw["node"] in taken:
+            raise ConfigError(f"component '{c.id}': {hw['node']} is taken by component '{taken[hw['node']]}'")
+    else:
+        hw = next((p for p in ports if p["node"] not in taken), None)
+        if hw is None:
+            raise ConfigError(f"component '{c.id}': every UART of {ctx.chip.name} is taken "
+                              f"({', '.join(f'{n}: {o}' for n, o in taken.items())})")
     tx, rx = ctx.gpio(uart["tx"])[0], ctx.gpio(uart["rx"])[0]
     for role, p in (("tx", tx), ("rx", rx)):
         if p.name not in hw[role]:
-            raise ConfigError(f"component '{c.id}': {p.name} cannot be the UART {role.upper()} of {ctx.chip.name}; "
-                              f"{role.upper()} pins: {', '.join(hw[role])}")
+            raise ConfigError(f"component '{c.id}': {p.name} cannot be the UART {role.upper()} of "
+                              f"{ctx.chip.name} ({hw['node']}); {role.upper()} pins: {', '.join(hw[role])}")
+    taken[hw["node"]] = c.id
     baud = int(uart.get("baud", default_baud))
     ctx.overlay.append(jinja2.Template((ctx.chip.dir / hw["template"]).read_text()).render(
         tx=tx.name, rx=rx.name, baud=baud))
