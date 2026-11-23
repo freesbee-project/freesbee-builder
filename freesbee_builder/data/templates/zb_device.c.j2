@@ -50,13 +50,31 @@
 static const uint16_t cluster_rev = ZCL_ATTR_GLOBAL_CLUSTER_REVISION_DEFAULT;
 
 /* ---- components ---------------------------------------------------- */
+{% set bgs = namespace(any=false) %}
+{% for c in comps.values() if c.get('background') and not sleepy %}{% set bgs.any = true %}{% endfor %}
+{% if bgs.any %}
+/*
+ * The queue of the slow sensors: a thread of its own, one step below the Zigbee thread, so that the stack preempts
+ * a driver that waits (a conversion, a UART polled byte by byte). The system work queue is cooperative: it would
+ * not be preempted.
+ */
+#define SENSOR_QUEUE_STACK 1536
+static K_THREAD_STACK_DEFINE(sensor_queue_stack, SENSOR_QUEUE_STACK);
+static struct k_work_q sensor_queue;
+{% endif %}
 {% for c in comps.values() %}
 {% if c.kind in ('sensor_i2c', 'sensor_uart', 'sensor_gpio') %}
 static const struct device *const {{ c.id }}_dev = DEVICE_DT_GET(DT_NODELABEL({{ c.label }}));
 static int32_t {% for ch in c.chans %}{{ c.id }}_{{ ch }}{{ ', ' if not loop.last }}{% endfor %};
 
+{% set bg = c.get('background') and not sleepy %}
 /* every channel in milli-units (milli-degC, milli-percent, milli-kPa, milli-lux ...) */
+{% if bg %}
+/* a slow sensor: the sensor queue reads it, the Zigbee thread takes the last value and starts the next read */
+static bool {{ c.id }}_fetch(int32_t out[{{ c.chans | length }}])
+{% else %}
 static bool {{ c.id }}_read(void)
+{% endif %}
 {
 	struct sensor_value v[{{ c.chans | length }}];
 
@@ -68,10 +86,45 @@ static bool {{ c.id }}_read(void)
 		return false;
 	}
 {% for ch in c.chans %}
+{% if bg %}
+	out[{{ loop.index0 }}] = v[{{ loop.index0 }}].val1 * 1000 + v[{{ loop.index0 }}].val2 / 1000;
+{% else %}
 	{{ c.id }}_{{ ch }} = v[{{ loop.index0 }}].val1 * 1000 + v[{{ loop.index0 }}].val2 / 1000;
+{% endif %}
 {% endfor %}
 	return true;
 }
+{% if bg %}
+
+static volatile bool {{ c.id }}_ready;
+
+static void {{ c.id }}_work_fn(struct k_work *work)
+{
+	int32_t t[{{ c.chans | length }}];
+
+	ARG_UNUSED(work);
+	if ({{ c.id }}_fetch(t)) {
+		unsigned int key = irq_lock();
+
+{% for ch in c.chans %}
+		{{ c.id }}_{{ ch }} = t[{{ loop.index0 }}];
+{% endfor %}
+		irq_unlock(key);
+		{{ c.id }}_ready = true;
+	} else {
+		{{ c.id }}_ready = false;
+	}
+}
+
+static K_WORK_DEFINE({{ c.id }}_work, {{ c.id }}_work_fn);
+
+/* the value of the last finished read (none in the first tick), and the next read starts */
+static bool {{ c.id }}_read(void)
+{
+	k_work_submit_to_queue(&sensor_queue, &{{ c.id }}_work);
+	return {{ c.id }}_ready;
+}
+{% endif %}
 {% elif c.kind == 'battery_adc' %}
 static const struct adc_dt_spec {{ c.id }}_adc = ADC_DT_SPEC_GET_BY_IDX(DT_PATH(zephyr_user), 0);
 static int32_t {{ c.id }}_voltage, {{ c.id }}_percent;
@@ -823,6 +876,11 @@ void app_device_register(void)
 	app_endpoint_add({{ ep.id }}, &ep{{ ep.id }}_desc, ep{{ ep.id }}_clusters, n);
 {% endfor %}
 
+{% if bgs.any %}
+	k_work_queue_start(&sensor_queue, sensor_queue_stack, K_THREAD_STACK_SIZEOF(sensor_queue_stack),
+			   CONFIG_ZIGBEE_THREAD_PRIO + 1, NULL);
+	k_thread_name_set(&sensor_queue.thread, "sensors");
+{% endif %}
 	app_reporting_restore();
 	reporting_defaults();
 	zb_user_init();

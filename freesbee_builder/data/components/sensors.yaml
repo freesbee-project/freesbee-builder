@@ -23,7 +23,7 @@ bme280:  {kind: sensor_i2c, compatible: "bosch,bme280",     address: 0x76,
 bmp280:  {kind: sensor_i2c, compatible: "bosch,bme280",     address: 0x76,
           channels: {temperature: AMBIENT_TEMP, pressure: PRESS}}
 # Ambient light, lux (cluster `illuminance`); resolution / mtreg are the driver's.
-bh1750:  {kind: sensor_i2c, compatible: "rohm,bh1750",      address: 0x23, channels: {illuminance: LIGHT},
+bh1750:  {kind: sensor_i2c, background: true, compatible: "rohm,bh1750",      address: 0x23, channels: {illuminance: LIGHT},
           props: {resolution: 1}}
 # Air quality: equivalent CO2 (ppm, cluster `co2`) and TVOC (ppb, an analog_input).
 ccs811:  {kind: sensor_i2c, compatible: "ams,ccs811",       address: 0x5a, channels: {co2: CO2, tvoc: VOC}}
@@ -35,24 +35,30 @@ ina226:  {kind: sensor_i2c, compatible: "ti,ina226",        address: 0x40,
           channels: {voltage: VOLTAGE, current: CURRENT, power: POWER},
           props: {rshunt-micro-ohms: 100000, current-lsb-microamps: 100}}
 
+# `background: true` (the default of the slow sensors below; `background: false/true` in a component overrides it): the
+# driver's blocking read (a conversion, a wait for the UART, a pin protocol) runs in a thread of its own (a work queue one
+# priority step below the Zigbee thread, so the stack preempts it), not in the
+# Zigbee thread, whose event loop it would hold up. Each measurement takes the value of the last finished read and starts
+# the next one: a value is one measurement period old, the first one comes a period late. A sleepy device that wakes to
+# measure and sleeps again has nothing to wait for the result with, it reads in place.
 # Sensors on the chip's UART (kind sensor_uart; `uart: {tx, rx, baud}` in the component, the chip has one UART).
 # S8: CO2 ppm (cluster co2), Modbus RTU. SPS30: PM mass in ug/m3 (pm25 goes to cluster pm25; the others to
 # analog_input), the fan runs while the device is powered. MH-Z19B: CO2 ppm; maximum-range 2000, 5000 or 10000.
-senseair_s8:  {kind: sensor_uart, compatible: "senseair,s8", baud: 9600, channels: {co2: CO2}}
-sps30:        {kind: sensor_uart, compatible: "sensirion,sps30-uart", baud: 115200, includes: [iot_drivers/sps30.h],
+senseair_s8:  {kind: sensor_uart, background: true, compatible: "senseair,s8", baud: 9600, channels: {co2: CO2}}
+sps30:        {kind: sensor_uart, background: true, compatible: "sensirion,sps30-uart", baud: 115200, includes: [iot_drivers/sps30.h],
                channels: {pm1: PM_1_0, pm25: PM_2_5, pm4: IOTDRV_SENSOR_CHAN_PM_4_0, pm10: PM_10}}
-mhz19:        {kind: sensor_uart, compatible: "winsen,mhz19b", baud: 9600, channels: {co2: CO2},
+mhz19:        {kind: sensor_uart, background: true, compatible: "winsen,mhz19b", baud: 9600, channels: {co2: CO2},
                props: {maximum-range: 5000}}
 
 # One data pin (`pin:` in the component; the pin gets a pull-up, `pull: down` in pins: turns that off. An external
 # 4.7 k pull-up is better). The DHT family: Zephyr's aosong,dht (temperature and humidity). DHT12 in its single-wire
 # mode and DHT11 read whole degrees and percents; DHT22, AM2301, AM2302 have a tenth.
-dht11:   {kind: sensor_gpio, compatible: "aosong,dht"}
-dht12:   {kind: sensor_gpio, compatible: "aosong,dht"}
-dht22:   {kind: sensor_gpio, compatible: "aosong,dht", props: {dht22: true}}
-am2301:  {kind: sensor_gpio, compatible: "aosong,dht", props: {dht22: true}}
-am2302:  {kind: sensor_gpio, compatible: "aosong,dht", props: {dht22: true}}
-# DS18B20 on a 1-Wire bus bit-banged on the pin (open drain; one sensor per pin). The reading waits for the
-# conversion in the measurement: 12 bits take 750 ms, 11 375 ms, 10 188 ms, 9 94 ms; the default is 10 bits (0.25 degC).
-ds18b20: {kind: sensor_gpio, bus: w1, compatible: "maxim,ds18b20", family: 0x28, channels: {temperature: AMBIENT_TEMP},
+dht11:   {kind: sensor_gpio, background: true, compatible: "aosong,dht"}
+dht12:   {kind: sensor_gpio, background: true, compatible: "aosong,dht"}
+dht22:   {kind: sensor_gpio, background: true, compatible: "aosong,dht", props: {dht22: true}}
+am2301:  {kind: sensor_gpio, background: true, compatible: "aosong,dht", props: {dht22: true}}
+am2302:  {kind: sensor_gpio, background: true, compatible: "aosong,dht", props: {dht22: true}}
+# DS18B20 on a 1-Wire bus bit-banged on the pin (open drain; one sensor per pin). A conversion takes 750 ms at 12 bits
+# (11: 375, 10: 188, 9: 94 ms); the driver waits for it, so the sensor is read in the background (see below). Default 10 bits.
+ds18b20: {kind: sensor_gpio, background: true, bus: w1, compatible: "maxim,ds18b20", family: 0x28, channels: {temperature: AMBIENT_TEMP},
           props: {resolution: 10}}

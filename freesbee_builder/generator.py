@@ -96,6 +96,14 @@ def _props(c, spec) -> str:
     return props
 
 
+def _background(c, spec) -> bool:
+    """A slow sensor is read on the system work queue, not in the Zigbee thread (a sleepy device reads it in place)."""
+    v = c.model_extra.get("background", spec.get("background", False))
+    if not isinstance(v, bool):
+        raise ConfigError(f"component '{c.id}': background: is true or false")
+    return v
+
+
 def _chan_names(spec) -> dict:
     """Zephyr channels of a sensor type: SENSOR_CHAN_<name>, or a full name (IOTDRV_SENSOR_CHAN_...)."""
     return {n: (z if z.startswith("IOTDRV_") else f"SENSOR_CHAN_{z}") for n, z in
@@ -114,7 +122,7 @@ def _kind_sensor_i2c(ctx: Ctx, c, spec, bus_label):
     chans = _chan_names(spec)
     ctx.comps[c.id] = {
         "id": ident(c.id), "kind": "sensor_i2c", "label": label, "dt_node": node, "bus": bus_label,
-        "chans": chans, "includes": ["<zephyr/drivers/sensor.h>"],
+        "chans": chans, "background": _background(c, spec), "includes": ["<zephyr/drivers/sensor.h>"],
     }
     ctx.kconfig += ["CONFIG_SENSOR=y", "CONFIG_I2C=y"]
 
@@ -296,6 +304,7 @@ def _kind_sensor_uart(ctx: Ctx, c, spec, bus_label):
                        f"{_props(c, spec)}\t}};\n}};\n")
     ctx.comps[c.id] = {
         "id": ident(c.id), "kind": "sensor_uart", "label": label, "chans": _chan_names(spec),
+        "background": _background(c, spec),
         "includes": ["<zephyr/drivers/sensor.h>"] + [f"<{h}>" for h in spec.get("includes", [])],
     }
     ctx.kconfig += ["CONFIG_SENSOR=y", "CONFIG_SERIAL=y"]
@@ -331,6 +340,7 @@ def _kind_sensor_gpio(ctx: Ctx, c, spec, bus_label):
     ctx.overlay.append(node)
     ctx.comps[c.id] = {
         "id": ident(c.id), "kind": "sensor_gpio", "label": label, "chans": _chan_names(spec),
+        "background": _background(c, spec),
         "includes": ["<zephyr/drivers/sensor.h>"],
     }
     ctx.kconfig += ["CONFIG_SENSOR=y"] + kconf

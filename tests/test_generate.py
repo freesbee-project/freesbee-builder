@@ -1147,3 +1147,25 @@ def test_one_wire_sensors(tmp_path):
     del d["components"][0]["pin"]
     with pytest.raises(ConfigError, match="pin: .* is required"):
         render(Config.model_validate(d), tmp_path / "b", EX)
+
+
+def test_slow_sensors_are_read_in_the_background(tmp_path):
+    render(load(str(EX / "temp-ds18b20-dht22.yaml")), tmp_path, EX)
+    c = (tmp_path / "zb_device.c").read_text()
+    assert "K_WORK_DEFINE(probe_work, probe_work_fn)" in c and "k_work_submit_to_queue(&sensor_queue, &probe_work)" in c
+    assert "k_work_queue_start(&sensor_queue" in c and "CONFIG_ZIGBEE_THREAD_PRIO + 1" in c
+    # the Zigbee thread never calls the blocking driver read of a background sensor
+    read = c[c.index("static bool probe_read(void)"):]
+    assert "sensor_sample_fetch" not in read[:read.index("\n}\n")]
+    d = yaml.safe_load((EX / "temp-ds18b20-dht22.yaml").read_text())
+    d["components"][0]["background"] = False
+    render(Config.model_validate(d), tmp_path / "b", EX)
+    assert "probe_work" not in (tmp_path / "b" / "zb_device.c").read_text()
+    d["components"][0]["background"] = "yes"
+    with pytest.raises(ConfigError, match="background: is true or false"):
+        render(Config.model_validate(d), tmp_path / "c", EX)
+    # a device that wakes, measures and sleeps has nothing to wait with: it reads in place
+    s = yaml.safe_load((EX / "sleepy-th-nrf52840.yaml").read_text())
+    s["components"].append({"id": "q", "type": "bh1750"})
+    render(Config.model_validate(s), tmp_path / "d", EX)
+    assert "sensor_queue" not in (tmp_path / "d" / "zb_device.c").read_text()
