@@ -43,3 +43,16 @@ sps30:        {kind: sensor_uart, compatible: "sensirion,sps30-uart", baud: 1152
                channels: {pm1: PM_1_0, pm25: PM_2_5, pm4: IOTDRV_SENSOR_CHAN_PM_4_0, pm10: PM_10}}
 mhz19:        {kind: sensor_uart, compatible: "winsen,mhz19b", baud: 9600, channels: {co2: CO2},
                props: {maximum-range: 5000}}
+
+# One data pin (`pin:` in the component; the pin gets a pull-up, `pull: down` in pins: turns that off. An external
+# 4.7 k pull-up is better). The DHT family: Zephyr's aosong,dht (temperature and humidity). DHT12 in its single-wire
+# mode and DHT11 read whole degrees and percents; DHT22, AM2301, AM2302 have a tenth.
+dht11:   {kind: sensor_gpio, compatible: "aosong,dht"}
+dht12:   {kind: sensor_gpio, compatible: "aosong,dht"}
+dht22:   {kind: sensor_gpio, compatible: "aosong,dht", props: {dht22: true}}
+am2301:  {kind: sensor_gpio, compatible: "aosong,dht", props: {dht22: true}}
+am2302:  {kind: sensor_gpio, compatible: "aosong,dht", props: {dht22: true}}
+# DS18B20 on a 1-Wire bus bit-banged on the pin (open drain; one sensor per pin). The reading waits for the
+# conversion in the measurement: 12 bits take 750 ms, 11 375 ms, 10 188 ms, 9 94 ms; the default is 10 bits (0.25 degC).
+ds18b20: {kind: sensor_gpio, bus: w1, compatible: "maxim,ds18b20", family: 0x28, channels: {temperature: AMBIENT_TEMP},
+          props: {resolution: 10}}

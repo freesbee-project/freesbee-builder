@@ -302,6 +302,40 @@ def _kind_sensor_uart(ctx: Ctx, c, spec, bus_label):
     ctx.needs_serial = True
 
 
+def _gpio_flags(pc, extra: list[str]) -> str:
+    """Flags of a one-wire data pin: the pin's own pull, a pull-up unless it says down, and the given ones."""
+    flags = ["GPIO_ACTIVE_HIGH"] + extra
+    flags.append("GPIO_PULL_DOWN" if pc.pull == "down" else "GPIO_PULL_UP")
+    return " | ".join(flags)
+
+
+def _kind_sensor_gpio(ctx: Ctx, c, spec, bus_label):
+    """A Zephyr sensor on one GPIO (the DHT family: the node has a `dio-gpios`), or on a 1-Wire bus bit-banged on
+    one GPIO (spec bus: w1: the sensor is the child of a zephyr,w1-gpio node)."""
+    ref = c.model_extra.get("pin")
+    if ref is None:
+        raise ConfigError(f"component '{c.id}': pin: (the data pin) is required for {c.type}")
+    p, pc = ctx.gpio(ref)
+    label = f"c_{ident(c.id)}"
+    props = _props(c, spec)
+    if spec.get("bus") == "w1":
+        node = (f"/ {{\n\tw1_{ident(c.id)}: w1_{ident(c.id)} {{\n\t\tcompatible = \"zephyr,w1-gpio\";\n"
+                f"\t\tgpios = <&{p.node} {p.num} ({_gpio_flags(pc, ['GPIO_OPEN_DRAIN'])})>;\n"
+                f"\t\t{label}: {ident(c.id)} {{\n\t\t\tcompatible = \"{spec['compatible']}\";\n"
+                f"\t\t\tfamily-code = <0x{spec['family']:02x}>;\n{props.replace(chr(9) * 2, chr(9) * 3)}\t\t}};\n\t}};\n}};\n")
+        kconf = ["CONFIG_W1=y", "CONFIG_W1_NET=y"]
+    else:
+        node = (f"/ {{\n\t{label}: {ident(c.id)} {{\n\t\tcompatible = \"{spec['compatible']}\";\n"
+                f"\t\t{spec.get('pin_prop', 'dio-gpios')} = <&{p.node} {p.num} ({_gpio_flags(pc, [])})>;\n{props}\t}};\n}};\n")
+        kconf = ["CONFIG_GPIO=y"]
+    ctx.overlay.append(node)
+    ctx.comps[c.id] = {
+        "id": ident(c.id), "kind": "sensor_gpio", "label": label, "chans": _chan_names(spec),
+        "includes": ["<zephyr/drivers/sensor.h>"],
+    }
+    ctx.kconfig += ["CONFIG_SENSOR=y"] + kconf
+
+
 def _kind_tuya_mcu(ctx: Ctx, c, spec, bus_label):
     """A host MCU on a UART that speaks the Tuya serial protocol: datapoints become channels."""
     x = c.model_extra
@@ -403,7 +437,8 @@ def _kind_pwm_light(ctx: Ctx, c, spec, bus_label):
 
 KINDS = {"pwm_light": _kind_pwm_light, "sensor_i2c": _kind_sensor_i2c, "battery_adc": _kind_battery_adc,
          "binary_input": _kind_binary_input, "relay": _kind_relay,
-         "energy_meter": _kind_energy_meter, "tuya_mcu": _kind_tuya_mcu, "sensor_uart": _kind_sensor_uart}
+         "energy_meter": _kind_energy_meter, "tuya_mcu": _kind_tuya_mcu, "sensor_uart": _kind_sensor_uart,
+         "sensor_gpio": _kind_sensor_gpio}
 DP_TYPES = {"value": "IOTDRV_TUYA_DP_VALUE", "bool": "IOTDRV_TUYA_DP_BOOL", "enum": "IOTDRV_TUYA_DP_ENUM"}
 
 

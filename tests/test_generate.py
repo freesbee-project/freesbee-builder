@@ -1131,3 +1131,19 @@ def test_uart_sensor_on_phy6252(tmp_path):
     d["zigbee"]["debug"] = True
     with pytest.raises(ConfigError, match="debug console"):
         render(Config.model_validate(d), tmp_path / "b", EX)
+
+
+def test_one_wire_sensors(tmp_path):
+    render(load(str(EX / "temp-ds18b20-dht22.yaml")), tmp_path, EX)
+    ov = (tmp_path / "tlsr8258_generic.overlay").read_text()
+    assert 'compatible = "zephyr,w1-gpio"' in ov and "GPIO_OPEN_DRAIN" in ov
+    assert 'compatible = "maxim,ds18b20"' in ov and "family-code = <0x28>" in ov and "resolution = <11>" in ov
+    assert 'compatible = "aosong,dht"' in ov and "dht22;" in ov and "dio-gpios" in ov
+    conf = (tmp_path / "prj.conf").read_text()
+    assert "CONFIG_W1_NET=y" in conf
+    c = (tmp_path / "zb_device.c").read_text()
+    assert "sensor_channel_get(probe_dev, SENSOR_CHAN_AMBIENT_TEMP" in c
+    d = yaml.safe_load((EX / "temp-ds18b20-dht22.yaml").read_text())
+    del d["components"][0]["pin"]
+    with pytest.raises(ConfigError, match="pin: .* is required"):
+        render(Config.model_validate(d), tmp_path / "b", EX)

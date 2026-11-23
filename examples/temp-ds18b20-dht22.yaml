@@ -1,0 +1,23 @@
+# Mains-fed router: a DS18B20 and a DHT22 on two pins. Each is a sensor of its own; the temperature of the DS18B20
+# and the humidity of the DHT22 go to one endpoint (an AM2301 or a DHT11 takes the place of the DHT22: `type: am2301`).
+zigbee:
+  name: th-1wire
+  manufacturer: freesbee
+  model: TH-GEN-1WIRE
+  chip: tlsr8258
+  role: router
+
+pins:
+  owire: PC2
+  dht: PC3
+
+components:
+  - {id: probe, type: ds18b20, pin: owire, resolution: 11}
+  - {id: air, type: dht22, pin: dht}
+
+endpoints:
+  - id: 1
+    device: temperature_sensor
+    clusters:
+      temperature: {source: probe.temperature}
+      humidity: {source: air.humidity}
