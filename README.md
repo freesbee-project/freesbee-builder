@@ -248,7 +248,7 @@ what goes with it, which the builder cannot express yet:
 ## Layout
 - `freesbee_builder/` CLI, schema (`config.py`), resolver and renderer (`generator.py`), west build + packaging (`build.py`)
 - `freesbee_builder/data/clusters/*.yaml` ZCL clusters as data (attributes, scale, reporting defaults)
-- `freesbee_builder/data/components/` sensor types (I2C: SHT3x/4x/20/21, SHTC3, AHT20, CHT8305, HTU21D, Si7021, HDC1080/2080, TMP102, BME280/BMP280 with pressure, BH1750 light, CCS811 eCO2/TVOC, INA219/INA226; `channels:` of a type name the Zephyr channels; `examples/env-bme280-bh1750.yaml`); kinds (`sensor_i2c`, `battery_adc`) in `generator.py`
+- `freesbee_builder/data/components/` sensor types (I2C: SHT3x/4x/20/21, SHTC3, AHT20, CHT8305, HTU21D, Si7021, HDC1080/2080, TMP102, BME280/BMP280 with pressure, BH1750 light, CCS811 eCO2/TVOC, INA219/INA226; on the UART (`sensor_uart`, tlsr8258): Senseair S8, SPS30, MH-Z19B, `examples/air-quality-uart.yaml`; `channels:` of a type name the Zephyr channels; `examples/env-bme280-bh1750.yaml`); kinds (`sensor_i2c`, `battery_adc`) in `generator.py`
 - `freesbee_builder/data/chips/<chip>/` everything chip specific (board, flash layout, pin names, pinctrl, sleep)
 - `freesbee_builder/data/runtime/` C runtime copied into every generated project (from zigbee-devices-firmware)
 - `freesbee_builder/data/templates/` Jinja2 templates of the generated files

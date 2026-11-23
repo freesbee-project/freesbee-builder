@@ -79,12 +79,8 @@ class Ctx:
     pin_wake: bool = True       # a pin can end the chip's deep sleep (chip.yaml sleep: pin_wake)
 
 
-def _kind_sensor_i2c(ctx: Ctx, c, spec, bus_label):
-    if bus_label is None:
-        raise ConfigError(f"component '{c.id}': needs an i2c: bus")
-    addr = c.model_extra.get("address", spec["address"])
-    label = f"c_{ident(c.id)}"
-    compat = spec["compatible"] if isinstance(spec["compatible"], list) else [spec["compatible"]]
+def _props(c, spec) -> str:
+    """Devicetree properties of a component's node from the type's props: and the component's own values."""
     props = ""
     for name, default in spec.get("props", {}).items():
         v = c.model_extra.get(name, default)
@@ -96,10 +92,25 @@ def _kind_sensor_i2c(ctx: Ctx, c, spec, bus_label):
             props += f"\t\t{name} = <{v}>;\n"
         elif v is not False:
             raise ConfigError(f"component '{c.id}': {name}: {v!r} is a number, a string or true")
+    return props
+
+
+def _chan_names(spec) -> dict:
+    """Zephyr channels of a sensor type: SENSOR_CHAN_<name>, or a full name (IOTDRV_SENSOR_CHAN_...)."""
+    return {n: (z if z.startswith("IOTDRV_") else f"SENSOR_CHAN_{z}") for n, z in
+            (spec.get("channels") or {"temperature": "AMBIENT_TEMP", "humidity": "HUMIDITY"}).items()}
+
+
+def _kind_sensor_i2c(ctx: Ctx, c, spec, bus_label):
+    if bus_label is None:
+        raise ConfigError(f"component '{c.id}': needs an i2c: bus")
+    addr = c.model_extra.get("address", spec["address"])
+    label = f"c_{ident(c.id)}"
+    compat = spec["compatible"] if isinstance(spec["compatible"], list) else [spec["compatible"]]
+    props = _props(c, spec)
     node = (f"\t{label}: {ident(c.id)}@{addr:x} {{\n\t\tcompatible = {', '.join(chr(34) + k + chr(34) for k in compat)};\n"
             f"\t\treg = <0x{addr:x}>;\n{props}\t}};\n")
-    chans = {n: f"SENSOR_CHAN_{z}" for n, z in
-             (spec.get("channels") or {"temperature": "AMBIENT_TEMP", "humidity": "HUMIDITY"}).items()}
+    chans = _chan_names(spec)
     ctx.comps[c.id] = {
         "id": ident(c.id), "kind": "sensor_i2c", "label": label, "dt_node": node, "bus": bus_label,
         "chans": chans, "includes": ["<zephyr/drivers/sensor.h>"],
@@ -230,23 +241,45 @@ def _kind_energy_meter(ctx: Ctx, c, spec, bus_label):
     ctx.kconfig += ["CONFIG_SENSOR=y"]
 
 
-def _kind_tuya_mcu(ctx: Ctx, c, spec, bus_label):
-    """A host MCU on a UART that speaks the Tuya serial protocol: datapoints become channels."""
-    x = c.model_extra
-    uart = x.get("uart")
+def _uart_setup(ctx: Ctx, c, default_baud: int) -> dict:
+    """Pins and the overlay of the chip's UART for a component's `uart: {tx, rx, baud}`; the chip's UART description."""
+    uart = c.model_extra.get("uart")
+    if ctx.needs_serial:
+        raise ConfigError(f"component '{c.id}': the chip's one UART is taken by another component")
     hw = ctx.chip.d.get("uart")
     if hw is None:
-        raise ConfigError(f"component '{c.id}': chip {ctx.chip.name} has no UART description for tuya_mcu")
+        raise ConfigError(f"component '{c.id}': chip {ctx.chip.name} has no UART description")
     if not isinstance(uart, dict) or "tx" not in uart or "rx" not in uart:
-        raise ConfigError(f"component '{c.id}': uart: {{tx: <pin>, rx: <pin>, baud: 9600}} is required")
+        raise ConfigError(f"component '{c.id}': uart: {{tx: <pin>, rx: <pin>, baud: {default_baud}}} is required")
     tx, rx = ctx.gpio(uart["tx"])[0], ctx.gpio(uart["rx"])[0]
     for role, p in (("tx", tx), ("rx", rx)):
         if p.name not in hw[role]:
             raise ConfigError(f"component '{c.id}': {p.name} cannot be the UART {role.upper()} of {ctx.chip.name}; "
                               f"{role.upper()} pins: {', '.join(hw[role])}")
-    baud = int(uart.get("baud", 9600))
+    baud = int(uart.get("baud", default_baud))
     ctx.overlay.append(jinja2.Template((ctx.chip.dir / hw["template"]).read_text()).render(
         tx=tx.name, rx=rx.name, baud=baud))
+    return hw
+
+
+def _kind_sensor_uart(ctx: Ctx, c, spec, bus_label):
+    """A Zephyr sensor driver on the chip's UART: the sensor's node is a child of the UART node."""
+    hw = _uart_setup(ctx, c, spec["baud"])
+    label = f"c_{ident(c.id)}"
+    ctx.overlay.append(f"&{hw['node']} {{\n\t{label}: {ident(c.id)} {{\n\t\tcompatible = \"{spec['compatible']}\";\n"
+                       f"{_props(c, spec)}\t}};\n}};\n")
+    ctx.comps[c.id] = {
+        "id": ident(c.id), "kind": "sensor_uart", "label": label, "chans": _chan_names(spec),
+        "includes": ["<zephyr/drivers/sensor.h>"] + [f"<{h}>" for h in spec.get("includes", [])],
+    }
+    ctx.kconfig += ["CONFIG_SENSOR=y", "CONFIG_SERIAL=y"]
+    ctx.needs_serial = True
+
+
+def _kind_tuya_mcu(ctx: Ctx, c, spec, bus_label):
+    """A host MCU on a UART that speaks the Tuya serial protocol: datapoints become channels."""
+    x = c.model_extra
+    hw = _uart_setup(ctx, c, 9600)
     dp_list, seen = [], {}
     for name, ch in (x.get("channels") or {}).items():
         if not isinstance(ch, dict) or "dp" not in ch:
@@ -344,7 +377,7 @@ def _kind_pwm_light(ctx: Ctx, c, spec, bus_label):
 
 KINDS = {"pwm_light": _kind_pwm_light, "sensor_i2c": _kind_sensor_i2c, "battery_adc": _kind_battery_adc,
          "binary_input": _kind_binary_input, "relay": _kind_relay,
-         "energy_meter": _kind_energy_meter, "tuya_mcu": _kind_tuya_mcu}
+         "energy_meter": _kind_energy_meter, "tuya_mcu": _kind_tuya_mcu, "sensor_uart": _kind_sensor_uart}
 DP_TYPES = {"value": "IOTDRV_TUYA_DP_VALUE", "bool": "IOTDRV_TUYA_DP_BOOL", "enum": "IOTDRV_TUYA_DP_ENUM"}
 
 

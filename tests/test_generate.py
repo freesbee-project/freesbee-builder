@@ -1017,3 +1017,19 @@ def test_multi_channel_i2c_sensors(tmp_path):
     c = (tmp_path / "zb_device.c").read_text()
     assert "SENSOR_CHAN_PRESS" in c and "SENSOR_CHAN_LIGHT" in c and "zbr_lux_to_zcl(lux_illuminance)" in c
     assert "zbr_register_pressure" in c and "zcl_illuminanceMeasure_register" in c
+
+
+def test_uart_sensors(tmp_path):
+    render(load(str(EX / "air-quality-uart.yaml")), tmp_path, EX)
+    c = (tmp_path / "zb_device.c").read_text()
+    assert "sensor_channel_get(air_dev, SENSOR_CHAN_CO2" in c
+    assert 'compatible = "senseair,s8"' in (tmp_path / "tlsr8258_generic.overlay").read_text()
+    d = yaml.safe_load((EX / "air-quality-uart.yaml").read_text())
+    d["components"][0].update(type="sps30", uart={"tx": "s8_tx", "rx": "s8_rx"})
+    d["endpoints"][0]["clusters"] = {"pm25": {"source": "air.pm25"}}
+    render(Config.model_validate(d), tmp_path / "b", EX)
+    c = (tmp_path / "b" / "zb_device.c").read_text()
+    assert "IOTDRV_SENSOR_CHAN_PM_4_0" in c and "iot_drivers/sps30.h" in c
+    d["components"].append({"id": "x", "type": "mhz19", "uart": {"tx": "s8_tx", "rx": "s8_rx"}})
+    with pytest.raises(ConfigError, match="one UART"):
+        render(Config.model_validate(d), tmp_path / "c", EX)

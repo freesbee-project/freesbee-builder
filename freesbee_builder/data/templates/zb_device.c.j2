@@ -51,7 +51,7 @@ static const uint16_t cluster_rev = ZCL_ATTR_GLOBAL_CLUSTER_REVISION_DEFAULT;
 
 /* ---- components ---------------------------------------------------- */
 {% for c in comps.values() %}
-{% if c.kind == 'sensor_i2c' %}
+{% if c.kind in ('sensor_i2c', 'sensor_uart') %}
 static const struct device *const {{ c.id }}_dev = DEVICE_DT_GET(DT_NODELABEL({{ c.label }}));
 static int32_t {% for ch in c.chans %}{{ c.id }}_{{ ch }}{{ ', ' if not loop.last }}{% endfor %};
 

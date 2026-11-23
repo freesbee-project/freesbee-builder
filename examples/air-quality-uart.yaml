@@ -1,0 +1,23 @@
+# Mains-fed router: Senseair S8 (CO2, Modbus RTU, UART0 9600 baud). A SPS30 or MH-Z19B takes the same place:
+# `type: sps30` (115200 baud, channels pm1, pm25, pm4, pm10) or `type: mhz19` (channel co2).
+zigbee:
+  name: air-s8
+  manufacturer: freesbee
+  model: AIR-S8
+  chip: tlsr8258
+  role: router
+
+pins:
+  s8_tx: PB1       # the module's TX to the sensor's RX
+  s8_rx: PB7
+
+components:
+  - id: air
+    type: senseair_s8
+    uart: {tx: s8_tx, rx: s8_rx}
+
+endpoints:
+  - id: 1
+    device: custom
+    clusters:
+      co2: {source: air.co2}

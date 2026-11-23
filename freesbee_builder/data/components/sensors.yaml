@@ -34,3 +34,12 @@ ina219:  {kind: sensor_i2c, compatible: "ti,ina219",        address: 0x40,
 ina226:  {kind: sensor_i2c, compatible: "ti,ina226",        address: 0x40,
           channels: {voltage: VOLTAGE, current: CURRENT, power: POWER},
           props: {rshunt-micro-ohms: 100000, current-lsb-microamps: 100}}
+
+# Sensors on the chip's UART (kind sensor_uart; `uart: {tx, rx, baud}` in the component, the chip has one UART).
+# S8: CO2 ppm (cluster co2), Modbus RTU. SPS30: PM mass in ug/m3 (pm25 goes to cluster pm25; the others to
+# analog_input), the fan runs while the device is powered. MH-Z19B: CO2 ppm; maximum-range 2000, 5000 or 10000.
+senseair_s8:  {kind: sensor_uart, compatible: "senseair,s8", baud: 9600, channels: {co2: CO2}}
+sps30:        {kind: sensor_uart, compatible: "sensirion,sps30-uart", baud: 115200, includes: [iot_drivers/sps30.h],
+               channels: {pm1: PM_1_0, pm25: PM_2_5, pm4: IOTDRV_SENSOR_CHAN_PM_4_0, pm10: PM_10}}
+mhz19:        {kind: sensor_uart, compatible: "winsen,mhz19b", baud: 9600, channels: {co2: CO2},
+               props: {maximum-range: 5000}}
