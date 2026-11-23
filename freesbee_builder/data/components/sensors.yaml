@@ -7,3 +7,30 @@ shtc3:   {kind: sensor_i2c, compatible: ["sensirion,shtc3", "sensirion,shtcx"], 
           props: {measure-mode: "normal", clock-stretching: true}}
 aht20:   {kind: sensor_i2c, compatible: "aosong,aht20",     address: 0x38}
 cht8305: {kind: sensor_i2c, compatible: "sensylink,cht8305", address: 0x40}
+# `channels:` are the channels of the chip (name: Zephyr SENSOR_CHAN_*), temperature and humidity when absent.
+# Temperature and humidity: Zephyr drivers of the same name.
+sht21:   {kind: sensor_i2c, compatible: "sensirion,sht21",  address: 0x40}      # SHT20 / SHT21
+sht20:   {kind: sensor_i2c, compatible: "sensirion,sht21",  address: 0x40}
+htu21d:  {kind: sensor_i2c, compatible: "meas,htu21d",      address: 0x40}
+si7021:  {kind: sensor_i2c, compatible: "silabs,si7006",    address: 0x40}      # Si7006 / 13 / 20 / 21
+hdc1080: {kind: sensor_i2c, compatible: "ti,hdc",           address: 0x40}
+hdc2080: {kind: sensor_i2c, compatible: "ti,hdc2080",       address: 0x40}
+# Temperature only. The tmp112 driver is TMP102's too (same registers).
+tmp102:  {kind: sensor_i2c, compatible: "ti,tmp112",       address: 0x48, channels: {temperature: AMBIENT_TEMP}}
+# Pressure (kPa): the bme280 driver reads BMP280 as well (chip id).
+bme280:  {kind: sensor_i2c, compatible: "bosch,bme280",     address: 0x76,
+          channels: {temperature: AMBIENT_TEMP, pressure: PRESS, humidity: HUMIDITY}}
+bmp280:  {kind: sensor_i2c, compatible: "bosch,bme280",     address: 0x76,
+          channels: {temperature: AMBIENT_TEMP, pressure: PRESS}}
+# Ambient light, lux (cluster `illuminance`); resolution / mtreg are the driver's.
+bh1750:  {kind: sensor_i2c, compatible: "rohm,bh1750",      address: 0x23, channels: {illuminance: LIGHT},
+          props: {resolution: 1}}
+# Air quality: equivalent CO2 (ppm, cluster `co2`) and TVOC (ppb, an analog_input).
+ccs811:  {kind: sensor_i2c, compatible: "ams,ccs811",       address: 0x5a, channels: {co2: CO2, tvoc: VOC}}
+# Current monitors: V, A, W (cluster `electrical_measurement`). Defaults: a 0.1 ohm shunt, 100 uA per LSB (3.2 A).
+ina219:  {kind: sensor_i2c, compatible: "ti,ina219",        address: 0x40,
+          channels: {voltage: VOLTAGE, current: CURRENT, power: POWER},
+          props: {shunt-milliohm: 100, lsb-microamp: 100}}
+ina226:  {kind: sensor_i2c, compatible: "ti,ina226",        address: 0x40,
+          channels: {voltage: VOLTAGE, current: CURRENT, power: POWER},
+          props: {rshunt-micro-ohms: 100000, current-lsb-microamps: 100}}

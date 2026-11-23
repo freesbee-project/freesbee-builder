@@ -43,6 +43,12 @@ int32_t zbr_dp_scale(int32_t raw, int32_t mul, int32_t den);
 /* An attribute value times mul / den as a datapoint value (the inverse of the above), rounded to the nearest */
 int32_t zbr_dp_unscale(int32_t v, int32_t mul, int32_t den);
 
+/* Pressure Measurement (0x0403) */
+status_t zbr_register_pressure(uint8_t ep, uint16_t manu_code, uint8_t n_attrs, const zclAttrInfo_t *attrs, cluster_forAppCb_t cb);
+
+/* Illuminance MeasuredValue (10000 * log10(lux) + 1) of a channel in milli-lux */
+uint16_t zbr_lux_to_zcl(int32_t milli_lux);
+
 /* Concentration measurement clusters (CO2 0x040D, PM2.5 0x042A, formaldehyde 0x042B), no commands */
 status_t zbr_register_co2(uint8_t ep, uint16_t manu_code, uint8_t n_attrs, const zclAttrInfo_t *attrs, cluster_forAppCb_t cb);
 status_t zbr_register_pm25(uint8_t ep, uint16_t manu_code, uint8_t n_attrs, const zclAttrInfo_t *attrs, cluster_forAppCb_t cb);

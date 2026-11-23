@@ -1,5 +1,6 @@
 # Home Automation device ids for the simple descriptor
 temperature_sensor: 0x0302
+light_sensor: 0x0106
 humidity_sensor: 0x0302     # HA has no separate one; sensors report as temperature sensor
 smart_plug: 0x0051
 on_off_output: 0x0002

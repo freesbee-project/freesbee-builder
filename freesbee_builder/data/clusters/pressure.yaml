@@ -1,0 +1,13 @@
+# Pressure Measurement (0x0403): MeasuredValue in 0.1 kPa (= hPa). The stack has no code for it;
+# runtime/zbr.c registers the table. The channel is in kPa
+name: pressure
+id: 0x0403
+header: zbr.h
+register: zbr_register_pressure
+kconfig: []
+attributes:
+  measured_value:
+    {id: 0x0000, type: INT16, c_type: int16_t, access: RR, channel: pressure, scale: 0.1, invalid: 0x8000,
+     min: 300, max: 1100, report: {min: 10s, max: 1h, change: 1}}
+  min_measured_value: {id: 0x0001, type: INT16, c_type: int16_t, access: R, const: 300}
+  max_measured_value: {id: 0x0002, type: INT16, c_type: int16_t, access: R, const: 1100}

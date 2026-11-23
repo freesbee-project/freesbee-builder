@@ -53,20 +53,23 @@ static const uint16_t cluster_rev = ZCL_ATTR_GLOBAL_CLUSTER_REVISION_DEFAULT;
 {% for c in comps.values() %}
 {% if c.kind == 'sensor_i2c' %}
 static const struct device *const {{ c.id }}_dev = DEVICE_DT_GET(DT_NODELABEL({{ c.label }}));
-static int32_t {{ c.id }}_temperature, {{ c.id }}_humidity;
+static int32_t {% for ch in c.chans %}{{ c.id }}_{{ ch }}{{ ', ' if not loop.last }}{% endfor %};
 
-/* milli-degC and milli-percent */
+/* every channel in milli-units (milli-degC, milli-percent, milli-kPa, milli-lux ...) */
 static bool {{ c.id }}_read(void)
 {
-	struct sensor_value t, h;
+	struct sensor_value v[{{ c.chans | length }}];
 
-	if (!device_is_ready({{ c.id }}_dev) || sensor_sample_fetch({{ c.id }}_dev) != 0 ||
-	    sensor_channel_get({{ c.id }}_dev, SENSOR_CHAN_AMBIENT_TEMP, &t) != 0 ||
-	    sensor_channel_get({{ c.id }}_dev, SENSOR_CHAN_HUMIDITY, &h) != 0) {
+	if (!device_is_ready({{ c.id }}_dev) || sensor_sample_fetch({{ c.id }}_dev) != 0
+{% for ch, zc in c.chans.items() %}
+	    || sensor_channel_get({{ c.id }}_dev, {{ zc }}, &v[{{ loop.index0 }}]) != 0
+{% endfor %}
+	    ) {
 		return false;
 	}
-	{{ c.id }}_temperature = t.val1 * 1000 + t.val2 / 1000;
-	{{ c.id }}_humidity = h.val1 * 1000 + h.val2 / 1000;
+{% for ch in c.chans %}
+	{{ c.id }}_{{ ch }} = v[{{ loop.index0 }}].val1 * 1000 + v[{{ loop.index0 }}].val2 / 1000;
+{% endfor %}
 	return true;
 }
 {% elif c.kind == 'battery_adc' %}
@@ -543,6 +546,8 @@ static void measure(void)
 		default:
 			break;
 		}
+{% elif b.attr.a.get('transform') == 'lux_log' %}
+		uint16_t v = zbr_lux_to_zcl({{ ident(b.comp) }}_{{ b.chan }});
 {% elif b.attr.a.c_type == 'float' %}
 		uint32_t v = zbr_float_bits({{ ident(b.comp) }}_{{ b.chan }}, {{ b.div }}U);
 {% else %}

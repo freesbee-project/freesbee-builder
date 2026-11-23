@@ -242,6 +242,7 @@ int32_t zbr_dp_unscale(int32_t v, int32_t mul, int32_t den)
 		return zcl_registerCluster(ep, (cluster), manu_code, n_attrs, attrs, no_commands, cb);   \
 	}
 
+ZBR_CONCENTRATION(pressure, 0x0403U)
 ZBR_CONCENTRATION(co2, 0x040DU)
 ZBR_CONCENTRATION(pm25, 0x042AU)
 ZBR_CONCENTRATION(formaldehyde, 0x042BU)
@@ -258,6 +259,34 @@ void zbr_send_cluster_cmd(uint8_t ep, uint16_t cluster, uint16_t manu_code, uint
 	dst.profileId = APP_HA_PROFILE_ID;
 	(void)zcl_sendCmd(ep, &dst, cluster, cmd, TRUE, ZCL_FRAME_SERVER_CLIENT_DIR, TRUE, manu_code,
 			  ZCL_SEQ_NUM, len, (uint8_t *)data);
+}
+
+/* Illuminance MeasuredValue: 10000 * log10(lux) + 1, 0 is "too low". Integer only: log2 by repeated squaring */
+uint16_t zbr_lux_to_zcl(int32_t milli_lux)
+{
+	uint32_t x, m, frac = 0U;
+	int n = 0;
+	int32_t v;
+
+	if (milli_lux <= 0) {
+		return 0U;
+	}
+	x = (uint32_t)milli_lux;
+	for (uint32_t t = x; t > 1U; t >>= 1) {
+		n++;
+	}
+	m = (n >= 15) ? (x >> (n - 15)) : (x << (15 - n));          /* 15 bit mantissa in 32768..65535 */
+	for (int i = 0; i < 10; i++) {
+		m = (m * m) >> 15;
+		frac <<= 1;
+		if (m >= 65536U) {
+			m >>= 1;
+			frac |= 1U;
+		}
+	}
+	/* log10(x) * 10000 = log2(x) * 3010.3; the channel is in milli-lux: subtract 3 decades */
+	v = (int32_t)(((uint32_t)n * 1024U + frac) * 30103U / 10240U) - 30000 + 1;
+	return (uint16_t)(v < 1 ? 1 : (v > 0xFFFE ? 0xFFFE : v));
 }
 
 uint32_t zbr_float_bits(int32_t num, uint32_t den)

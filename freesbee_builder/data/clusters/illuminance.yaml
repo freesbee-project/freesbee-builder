@@ -1,0 +1,22 @@
+# Illuminance Measurement (0x0400): MeasuredValue = 10000 * log10(lux) + 1, 0 is too low (runtime/zbr.c zbr_lux_to_zcl).
+# The channel is in lux; `change` is in the units of the attribute (500 is about 12 % of the light)
+name: illuminance
+id: ZCL_CLUSTER_MS_ILLUMINANCE_MEASUREMENT
+header: zcl/measument_sensing/zcl_illuminance_measurement.h
+register: zcl_illuminanceMeasure_register
+kconfig: [CONFIG_ZIGBEE_ZCL_ILLUMINANCE_MEASUREMENT=y]
+attributes:
+  measured_value:
+    id: ZCL_ATTRID_MEASURED_VALUE
+    type: UINT16
+    c_type: uint16_t
+    access: RR
+    channel: illuminance
+    scale: 1
+    transform: lux_log
+    invalid: 0xFFFF
+    min: 0
+    max: 0xFFFE
+    report: {min: 10s, max: 1h, change: 500}
+  min_measured_value: {id: ZCL_ATTRID_MIN_MEASURED_VALUE, type: UINT16, c_type: uint16_t, access: R, const: 1}
+  max_measured_value: {id: ZCL_ATTRID_MAX_MEASURED_VALUE, type: UINT16, c_type: uint16_t, access: R, const: 0xFFFE}

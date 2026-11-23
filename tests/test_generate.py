@@ -1010,3 +1010,10 @@ def test_sensor_node_properties(tmp_path):
     d["components"][0] = {"id": "climate", "type": "sht4x", "repeatability": [1]}
     with pytest.raises(ConfigError, match="a number, a string or true"):
         resolve(Config.model_validate(d))
+
+
+def test_multi_channel_i2c_sensors(tmp_path):
+    render(load(str(EX / "env-bme280-bh1750.yaml")), tmp_path, EX)
+    c = (tmp_path / "zb_device.c").read_text()
+    assert "SENSOR_CHAN_PRESS" in c and "SENSOR_CHAN_LIGHT" in c and "zbr_lux_to_zcl(lux_illuminance)" in c
+    assert "zbr_register_pressure" in c and "zcl_illuminanceMeasure_register" in c

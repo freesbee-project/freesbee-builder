@@ -98,10 +98,11 @@ def _kind_sensor_i2c(ctx: Ctx, c, spec, bus_label):
             raise ConfigError(f"component '{c.id}': {name}: {v!r} is a number, a string or true")
     node = (f"\t{label}: {ident(c.id)}@{addr:x} {{\n\t\tcompatible = {', '.join(chr(34) + k + chr(34) for k in compat)};\n"
             f"\t\treg = <0x{addr:x}>;\n{props}\t}};\n")
+    chans = {n: f"SENSOR_CHAN_{z}" for n, z in
+             (spec.get("channels") or {"temperature": "AMBIENT_TEMP", "humidity": "HUMIDITY"}).items()}
     ctx.comps[c.id] = {
         "id": ident(c.id), "kind": "sensor_i2c", "label": label, "dt_node": node, "bus": bus_label,
-        "chans": {"temperature": "SENSOR_CHAN_AMBIENT_TEMP", "humidity": "SENSOR_CHAN_HUMIDITY"},
-        "includes": ["<zephyr/drivers/sensor.h>"],
+        "chans": chans, "includes": ["<zephyr/drivers/sensor.h>"],
     }
     ctx.kconfig += ["CONFIG_SENSOR=y", "CONFIG_I2C=y"]
 
