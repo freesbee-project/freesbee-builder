@@ -32,6 +32,12 @@ i2c_hw:
   - {sda: GPIO1, scl: GPIO2, template: i2c_hw.dtsi.j2}
   - {sda: GPIO9, scl: GPIO8, template: i2c_hw.dtsi.j2}
   - {sda: GPIO15, scl: GPIO14, template: i2c_hw.dtsi.j2}
+# UARTs of a component (sensor_uart, tuya_mcu): the pins the pinctrl header has UARTn_TX/RX functions for (GPIO7/8 are
+# USB, 23..28 the flash, both reserved above); uart0 logs in a debug build (the devkit: GPIO14/15), otherwise the
+# console is off and it is free
+uart:
+  - {node: uart0, tx: [GPIO0, GPIO1, GPIO2, GPIO9, GPIO14, GPIO15, GPIO17], rx: [GPIO0, GPIO1, GPIO2, GPIO9, GPIO14, GPIO15, GPIO17], console: true, template: uart.dtsi.j2}
+  - {node: uart1, tx: [GPIO0, GPIO1, GPIO2, GPIO9, GPIO14, GPIO15, GPIO17], rx: [GPIO0, GPIO1, GPIO2, GPIO9, GPIO14, GPIO15, GPIO17], template: uart.dtsi.j2}
 led0_node: false                   # the devkit has no gpio-leds node: the overlay makes one
 kconfig_all: []
 # boot header 0..0x2000 (the tool), MCUboot at 0x2000 (0x1E000), slot 0 at 0x20000 (0x68000), slot 1 at 0x88000,

@@ -1,0 +1,26 @@
+&pinctrl {
+	{{ node }}_zbr_default: {{ node }}_zbr_default {
+		group1 {
+			pinmux = <{{ rx }}_{{ node | upper }}_RX>,
+				 <{{ tx }}_{{ node | upper }}_TX>;
+			bias-pull-up;
+			input-schmitt-enable;
+		};
+	};
+
+	{{ node }}_zbr_sleep: {{ node }}_zbr_sleep {
+		group1 {
+			pinmux = <{{ rx }}_{{ node | upper }}_RX>,
+				 <{{ tx }}_{{ node | upper }}_TX>;
+			bias-high-impedance;
+		};
+	};
+};
+
+&{{ node }} {
+	status = "okay";
+	current-speed = <{{ baud }}>;
+	pinctrl-0 = <&{{ node }}_zbr_default>;
+	pinctrl-1 = <&{{ node }}_zbr_sleep>;
+	pinctrl-names = "default", "sleep";
+};
