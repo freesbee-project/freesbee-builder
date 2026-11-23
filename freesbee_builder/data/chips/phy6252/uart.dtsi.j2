@@ -1,0 +1,22 @@
+/*
+ * UART1 of the SoC is a ns16550 block at 0x40009000 the board file does not have. Its pins (P2 TX, P3 RX) are
+ * set by the SoC code of the fork when UART1 is zephyr,console; the console itself is off (CONFIG_UART_CONSOLE=n),
+ * so the choice only moves the pins away from P9/P10, which the boot ROM loader listens on. Polled: the sensor
+ * drivers poll the UART, so there is no interrupt.
+ */
+/ {
+	chosen {
+		zephyr,console = &{{ node }};
+	};
+};
+
+&{/soc} {
+	{{ node }}: serial@40009000 {
+		compatible = "ns16550";
+		reg = <0x40009000 0x100>;
+		clock-frequency = <DT_FREQ_M(16)>;
+		current-speed = <{{ baud }}>;
+		reg-shift = <2>;
+		status = "okay";
+	};
+};

@@ -741,12 +741,12 @@ def test_tuya_mcu_errors(patch, msg):
         resolve(Config.model_validate(d))
 
 
-def test_tuya_mcu_needs_a_chip_with_a_uart():
-    d = tuya()
-    d["zigbee"]["chip"] = "phy6252"
-    d["pins"] = {"mcu_tx": "P2", "mcu_rx": "P3"}
+def test_uart_needs_a_chip_with_a_uart():
+    from types import SimpleNamespace as NS
+    from freesbee_builder.generator import _uart_setup
+    ctx = NS(cfg=NS(zigbee=NS(debug=False)), chip=NS(name="x", d={}), uarts_used={}, needs_serial=False)
     with pytest.raises(ConfigError, match="no UART description"):
-        resolve(Config.model_validate(d))
+        _uart_setup(ctx, NS(id="c", model_extra={"uart": {"tx": "a", "rx": "b"}}), 9600)
 
 
 def thermo():
@@ -1118,4 +1118,16 @@ def test_uart_sensor_on_bl702(tmp_path):
     assert "GPIO1_UART1_RX" in ov and "GPIO0_UART1_TX" in ov
     d["pins"]["s8_tx"] = "GPIO10"
     with pytest.raises(ConfigError, match="cannot be the UART TX"):
+        render(Config.model_validate(d), tmp_path / "b", EX)
+
+
+def test_uart_sensor_on_phy6252(tmp_path):
+    d = yaml.safe_load((EX / "air-quality-uart.yaml").read_text())
+    d["zigbee"]["chip"] = "phy6252"
+    d["pins"] = {"s8_tx": "P2", "s8_rx": "P3"}
+    render(Config.model_validate(d), tmp_path, EX)
+    ov = next(tmp_path.glob("*.overlay")).read_text()
+    assert "zephyr,console = &uart1" in ov and "serial@40009000" in ov and 'compatible = "senseair,s8"' in ov
+    d["zigbee"]["debug"] = True
+    with pytest.raises(ConfigError, match="debug console"):
         render(Config.model_validate(d), tmp_path / "b", EX)

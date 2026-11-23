@@ -20,6 +20,12 @@ pins:
 wake: none
 # no hardware I2C in the fork: the bus is bit-banged on any two pins
 i2c_hw: []
+# One UART for a component: UART1 on P2 (TX) and P3 (RX). The pins are fixed in the SoC code of the fork (commit
+# fdc26e9d074 "allow the console on UART1": it muxes them when UART1 is zephyr,console, which the overlay chooses with
+# the console itself off); UART0 is on P9/P10, the pads of the boot ROM loader, reserved above. A debug build logs on
+# UART0, so `console: true` here: UART1 would take the log away.
+uart:
+  - {node: uart1, tx: [P2], rx: [P3], console: true, template: uart.dtsi.j2}
 led0_node: false                   # the board has no gpio-leds node: the overlay makes one
 # the fork builds the router of this chip with logging off; this is the end device's default too
 kconfig_all: [CONFIG_LOG=n]
