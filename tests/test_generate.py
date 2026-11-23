@@ -1041,7 +1041,8 @@ def test_uart_per_chip(tmp_path):
     from freesbee_builder.generator import _uart_setup
     (tmp_path / "u.j2").write_text("{{ tx }} {{ rx }} {{ baud }}")
     two = [{"node": f"uart{i}", "tx": [f"T{i}"], "rx": [f"R{i}"], "template": "u.j2"} for i in (0, 1)]
-    ctx = NS(chip=NS(name="x", d={"uart": two}, dir=tmp_path), uarts_used={}, overlay=[],
+    ctx = NS(cfg=NS(zigbee=NS(debug=False)), chip=NS(name="x", d={"uart": two}, dir=tmp_path), uarts_used={},
+             overlay=[],
              gpio=lambda n: (NS(name=n),))
 
     def comp(i, **u):                       # both UARTs accept T0/T1 and R0/R1
@@ -1072,10 +1073,12 @@ def test_uart_sensor_on_nrf52840(tmp_path):
     assert "NRF_PSEL(UART_TX, 0, 6)" in ov and "&uart0 {" in ov and 'compatible = "senseair,s8"' in ov
     assert "CONFIG_UART_CONSOLE=n" in (tmp_path / "a" / "prj.conf").read_text()
     d["zigbee"]["debug"] = True
+    d["components"][0]["uart"]["port"] = "uart0"
     with pytest.raises(ConfigError, match="debug console"):
         render(Config.model_validate(d), tmp_path / "b", EX)
-    d["components"][0]["uart"]["port"] = "uart1"
+    del d["components"][0]["uart"]["port"]              # a debug build picks the other UART
     render(Config.model_validate(d), tmp_path / "c", EX)
+    assert "&uart1 {" in next((tmp_path / "c").glob("*.overlay")).read_text()
 
 
 @pytest.mark.parametrize("chip", ["esp32c6", "esp32h2"])
