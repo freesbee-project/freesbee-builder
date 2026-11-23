@@ -245,7 +245,8 @@ def _kind_energy_meter(ctx: Ctx, c, spec, bus_label):
 def _uart_setup(ctx: Ctx, c, default_baud: int) -> dict:
     """Pins and the overlay of one of the chip's UARTs for a component's `uart: {tx, rx, baud, port}`; returns the
     UART's description. chip.yaml `uart:` is one description or a list of them (each has `node`, tx/rx pins and
-    a template); `port:` names the node, else the first one no other component uses."""
+    a template, tx/rx `any` for any pin, `console: true` when a debug build logs on it); `port:` names the node, else the first one
+    no other component uses."""
     uart = c.model_extra.get("uart")
     d = ctx.chip.d.get("uart")
     if d is None:
@@ -268,13 +269,16 @@ def _uart_setup(ctx: Ctx, c, default_baud: int) -> dict:
                               f"({', '.join(f'{n}: {o}' for n, o in taken.items())})")
     tx, rx = ctx.gpio(uart["tx"])[0], ctx.gpio(uart["rx"])[0]
     for role, p in (("tx", tx), ("rx", rx)):
-        if p.name not in hw[role]:
+        if hw[role] != "any" and p.name not in hw[role]:
             raise ConfigError(f"component '{c.id}': {p.name} cannot be the UART {role.upper()} of "
                               f"{ctx.chip.name} ({hw['node']}); {role.upper()} pins: {', '.join(hw[role])}")
+    if hw.get("console") and ctx.cfg.zigbee.debug:
+        raise ConfigError(f"component '{c.id}': {hw['node']} is the debug console of {ctx.chip.name}; "
+                          f"with debug: false (the default) the console is off and the UART is free")
     taken[hw["node"]] = c.id
     baud = int(uart.get("baud", default_baud))
     ctx.overlay.append(jinja2.Template((ctx.chip.dir / hw["template"]).read_text()).render(
-        tx=tx.name, rx=rx.name, baud=baud))
+        node=hw["node"], tx=tx.name, rx=rx.name, tx_pin=tx, rx_pin=rx, baud=baud))
     return hw
 
 

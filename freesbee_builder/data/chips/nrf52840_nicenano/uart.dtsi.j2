@@ -1,0 +1,29 @@
+&pinctrl {
+	{{ node }}_zbr_default: {{ node }}_zbr_default {
+		group1 {
+			psels = <NRF_PSEL(UART_TX, {{ tx_pin.port }}, {{ tx_pin.num }})>;
+		};
+
+		group2 {
+			psels = <NRF_PSEL(UART_RX, {{ rx_pin.port }}, {{ rx_pin.num }})>;
+			bias-pull-up;
+		};
+	};
+
+	{{ node }}_zbr_sleep: {{ node }}_zbr_sleep {
+		group1 {
+			psels = <NRF_PSEL(UART_TX, {{ tx_pin.port }}, {{ tx_pin.num }})>,
+				<NRF_PSEL(UART_RX, {{ rx_pin.port }}, {{ rx_pin.num }})>;
+			low-power-enable;
+		};
+	};
+};
+
+&{{ node }} {
+	status = "okay";
+	current-speed = <{{ baud }}>;
+	/delete-property/ hw-flow-control;
+	pinctrl-0 = <&{{ node }}_zbr_default>;
+	pinctrl-1 = <&{{ node }}_zbr_sleep>;
+	pinctrl-names = "default", "sleep";
+};

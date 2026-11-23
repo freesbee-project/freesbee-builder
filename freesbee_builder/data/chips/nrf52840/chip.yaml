@@ -17,6 +17,10 @@ pins:
   reserved: ["P0.09", "P0.10", "P0.18"]
 wake: none
 i2c_hw: {any: {template: i2c_hw.dtsi.j2}}     # TWIM, any pin pair
+# UARTs of a component (sensor_uart, tuya_mcu), any pins; uart0 is the debug console (debug: true), free otherwise
+uart:
+  - {node: uart0, tx: any, rx: any, console: true, template: uart.dtsi.j2}
+  - {node: uart1, tx: any, rx: any, template: uart.dtsi.j2}
 led0_node: true                    # the DK has led0 (P0.13, active low): the overlay moves it
 # The battery is the supply itself: SAADC measures VDD
 battery_adc: {template: battery_adc.dtsi.j2, raw_to_mv: true}

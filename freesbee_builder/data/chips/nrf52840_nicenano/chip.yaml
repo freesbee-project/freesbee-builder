@@ -17,6 +17,10 @@ pins:
   reserved: ["P0.04", "P0.09", "P0.10", "P0.13", "P0.18"]
 wake: none
 i2c_hw: {any: {template: i2c_hw.dtsi.j2}}     # TWIM, any pin pair
+# UARTs of a component (sensor_uart, tuya_mcu), any pins; the console is off unless debug: true
+uart:
+  - {node: uart0, tx: any, rx: any, template: uart.dtsi.j2}
+  - {node: uart1, tx: any, rx: any, template: uart.dtsi.j2}
 led0_node: true                    # the board's led0 is P0.15
 # PWM: four channels of one instance, on any pins, in the order the light names them
 pwm:

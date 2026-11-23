@@ -1060,3 +1060,19 @@ def test_uart_per_chip(tmp_path):
     _uart_setup(ctx, comp("e", port="uart1"), 9600)
     with pytest.raises(ConfigError, match="uart1 is taken by component 'e'"):
         _uart_setup(ctx, comp("f", port="uart1"), 9600)
+
+
+def test_uart_sensor_on_nrf52840(tmp_path):
+    """Any pins; uart0 is the console only with debug: true, uart1 is always free."""
+    d = yaml.safe_load((EX / "air-quality-uart.yaml").read_text())
+    d["zigbee"]["chip"] = "nrf52840"
+    d["pins"] = {"s8_tx": "P0.06", "s8_rx": "P0.08"}
+    render(Config.model_validate(d), tmp_path / "a", EX)
+    ov = next((tmp_path / "a").glob("*.overlay")).read_text()
+    assert "NRF_PSEL(UART_TX, 0, 6)" in ov and "&uart0 {" in ov and 'compatible = "senseair,s8"' in ov
+    assert "CONFIG_UART_CONSOLE=n" in (tmp_path / "a" / "prj.conf").read_text()
+    d["zigbee"]["debug"] = True
+    with pytest.raises(ConfigError, match="debug console"):
+        render(Config.model_validate(d), tmp_path / "b", EX)
+    d["components"][0]["uart"]["port"] = "uart1"
+    render(Config.model_validate(d), tmp_path / "c", EX)
