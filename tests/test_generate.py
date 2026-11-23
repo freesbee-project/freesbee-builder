@@ -743,8 +743,8 @@ def test_tuya_mcu_errors(patch, msg):
 
 def test_tuya_mcu_needs_a_chip_with_a_uart():
     d = tuya()
-    d["zigbee"]["chip"] = "esp32h2"
-    d["pins"] = {"mcu_tx": "GPIO10", "mcu_rx": "GPIO11"}
+    d["zigbee"]["chip"] = "phy6252"
+    d["pins"] = {"mcu_tx": "P2", "mcu_rx": "P3"}
     with pytest.raises(ConfigError, match="no UART description"):
         resolve(Config.model_validate(d))
 
@@ -1076,3 +1076,14 @@ def test_uart_sensor_on_nrf52840(tmp_path):
         render(Config.model_validate(d), tmp_path / "b", EX)
     d["components"][0]["uart"]["port"] = "uart1"
     render(Config.model_validate(d), tmp_path / "c", EX)
+
+
+@pytest.mark.parametrize("chip", ["esp32c6", "esp32h2"])
+def test_uart_sensor_on_esp32(chip, tmp_path):
+    d = yaml.safe_load((EX / "air-quality-uart.yaml").read_text())
+    d["zigbee"]["chip"] = chip
+    d["pins"] = {"s8_tx": "GPIO4", "s8_rx": "GPIO5"}
+    d["components"][0]["uart"]["port"] = "uart1"
+    render(Config.model_validate(d), tmp_path, EX)
+    ov = next(tmp_path.glob("*.overlay")).read_text()
+    assert "UART1_TX_GPIO4" in ov and "UART1_RX_GPIO5" in ov

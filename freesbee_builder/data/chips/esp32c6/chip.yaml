@@ -20,6 +20,11 @@ pins:
 wake: none
 # any pin pair is a hardware I2C
 i2c_hw: {any: {template: i2c_hw.dtsi.j2}}
+# UARTs of a component (sensor_uart, tuya_mcu): the GPIOs that have a UARTn_TX/RX_GPIOn pinctrl macro; uart0 logs in
+# a debug build, otherwise the console is off and it is free
+uart:
+  - {node: uart0, tx: [GPIO0, GPIO1, GPIO2, GPIO3, GPIO4, GPIO5, GPIO6, GPIO7, GPIO8, GPIO9, GPIO10, GPIO11, GPIO12, GPIO13, GPIO14, GPIO15, GPIO16, GPIO17, GPIO18, GPIO19, GPIO20, GPIO21, GPIO22, GPIO23], rx: [GPIO0, GPIO1, GPIO2, GPIO3, GPIO4, GPIO5, GPIO6, GPIO7, GPIO8, GPIO9, GPIO10, GPIO11, GPIO12, GPIO13, GPIO14, GPIO15, GPIO16, GPIO17, GPIO18, GPIO19, GPIO20, GPIO21, GPIO22, GPIO23], console: true, template: uart.dtsi.j2}
+  - {node: uart1, tx: [GPIO0, GPIO1, GPIO2, GPIO3, GPIO4, GPIO5, GPIO6, GPIO7, GPIO8, GPIO9, GPIO10, GPIO11, GPIO12, GPIO13, GPIO14, GPIO15, GPIO16, GPIO17, GPIO18, GPIO19, GPIO20, GPIO21, GPIO22, GPIO23], rx: [GPIO0, GPIO1, GPIO2, GPIO3, GPIO4, GPIO5, GPIO6, GPIO7, GPIO8, GPIO9, GPIO10, GPIO11, GPIO12, GPIO13, GPIO14, GPIO15, GPIO16, GPIO17, GPIO18, GPIO19, GPIO20, GPIO21, GPIO22, GPIO23], template: uart.dtsi.j2}
 led0_node: false                   # the devkit has no gpio-leds node: the overlay makes one
 # the radio's calibration needs a deeper main stack than the sample's default (the fork's sample sets it too)
 kconfig_all: [CONFIG_MAIN_STACK_SIZE=2048]

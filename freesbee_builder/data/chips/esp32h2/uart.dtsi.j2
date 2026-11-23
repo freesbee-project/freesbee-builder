@@ -1,0 +1,20 @@
+&pinctrl {
+	{{ node }}_zbr: {{ node }}_zbr {
+		group1 {
+			pinmux = <UART{{ node[-1] }}_TX_GPIO{{ tx_pin.num }}>;
+			output-high;
+		};
+
+		group2 {
+			pinmux = <UART{{ node[-1] }}_RX_GPIO{{ rx_pin.num }}>;
+			bias-pull-up;
+		};
+	};
+};
+
+&{{ node }} {
+	status = "okay";
+	current-speed = <{{ baud }}>;
+	pinctrl-0 = <&{{ node }}_zbr>;
+	pinctrl-names = "default";
+};
