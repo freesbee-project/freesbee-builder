@@ -263,10 +263,16 @@ def _uart_setup(ctx: Ctx, c, default_baud: int) -> dict:
         if hw["node"] in taken:
             raise ConfigError(f"component '{c.id}': {hw['node']} is taken by component '{taken[hw['node']]}'")
     else:
-        hw = next((p for p in ports if p["node"] not in taken), None)
-        if hw is None:
+        free = [p for p in ports if p["node"] not in taken]
+        if not free:
             raise ConfigError(f"component '{c.id}': every UART of {ctx.chip.name} is taken "
                               f"({', '.join(f'{n}: {o}' for n, o in taken.items())})")
+        if ctx.cfg.zigbee.debug:           # the console UART is the last choice of a debug build
+            free = sorted(free, key=lambda p: bool(p.get("console")))
+        tx, rx = ctx.gpio(uart["tx"])[0], ctx.gpio(uart["rx"])[0]
+        # the first free UART the two pins can serve; none: the error is about the first free one
+        hw = next((p for p in free if all(p[r] == "any" or q.name in p[r] for r, q in (("tx", tx), ("rx", rx)))),
+                  free[0])
     tx, rx = ctx.gpio(uart["tx"])[0], ctx.gpio(uart["rx"])[0]
     for role, p in (("tx", tx), ("rx", rx)):
         if hw[role] != "any" and p.name not in hw[role]:

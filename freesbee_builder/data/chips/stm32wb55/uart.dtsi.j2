@@ -1,0 +1,7 @@
+&{{ node }} {
+	status = "okay";
+	current-speed = <{{ baud }}>;
+	/delete-property/ hw-flow-control;
+	pinctrl-0 = <&{{ node }}_tx_{{ tx | lower }} &{{ node }}_rx_{{ rx | lower }}>;
+	pinctrl-names = "default";
+};

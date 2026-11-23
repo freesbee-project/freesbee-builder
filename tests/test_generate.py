@@ -1087,3 +1087,19 @@ def test_uart_sensor_on_esp32(chip, tmp_path):
     render(Config.model_validate(d), tmp_path, EX)
     ov = next(tmp_path.glob("*.overlay")).read_text()
     assert "UART1_TX_GPIO4" in ov and "UART1_RX_GPIO5" in ov
+
+
+def test_uart_sensor_on_stm32wb55(tmp_path):
+    d = yaml.safe_load((EX / "air-quality-uart.yaml").read_text())
+    d["zigbee"].update(chip="stm32wb55", role="end_device")
+    d["pins"] = {"s8_tx": "PB11", "s8_rx": "PB10"}
+    d["components"][0]["uart"]["port"] = "lpuart1"
+    render(Config.model_validate(d), tmp_path, EX)
+    ov = next(tmp_path.glob("*.overlay")).read_text()
+    assert "&lpuart1_tx_pb11 &lpuart1_rx_pb10" in ov
+    d["components"][0]["uart"].pop("port")      # no port: usart1 does not take PB11, lpuart1 does
+    render(Config.model_validate(d), tmp_path / "b", EX)
+    assert "&lpuart1_tx_pb11" in next((tmp_path / "b").glob("*.overlay")).read_text()
+    d["pins"]["s8_tx"] = "PB12"
+    with pytest.raises(ConfigError, match="cannot be the UART TX"):
+        render(Config.model_validate(d), tmp_path / "c", EX)

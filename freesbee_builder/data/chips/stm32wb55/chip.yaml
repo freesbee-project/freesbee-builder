@@ -24,6 +24,12 @@ pins:
              PA15, PB1, PB4, PB5, PC13, PC14, PC15, PE4, PH0, PH1, PH3]
 wake: none
 i2c_hw: [{sda: PB9, scl: PB8, device: i2c1, template: i2c_hw.dtsi.j2}]
+# UARTs of a component (sensor_uart, tuya_mcu): the pins of the pinctrl nodes of the SoC; usart1 logs in a debug
+# build, otherwise the console is off. PA2/PA3/PA9/PA10 are reserved above, so in practice usart1 is PB6/PB7 and
+# lpuart1 PB11 or PC1 (TX) with PB10 or PC0 (RX)
+uart:
+  - {node: usart1, tx: [PA9, PB6], rx: [PA10, PB7], console: true, template: uart.dtsi.j2}
+  - {node: lpuart1, tx: [PA2, PB5, PB11, PC1], rx: [PA3, PA12, PB10, PC0], template: uart.dtsi.j2}
 led0_node: true
 kconfig_all: [CONFIG_MAIN_STACK_SIZE=2048, CONFIG_ZIGBEE_STACK_SIZE=4096]
 loader:
