@@ -1127,7 +1127,7 @@ def test_uart_sensor_on_phy6252(tmp_path):
     d["pins"] = {"s8_tx": "P2", "s8_rx": "P3"}
     render(Config.model_validate(d), tmp_path, EX)
     ov = next(tmp_path.glob("*.overlay")).read_text()
-    assert "zephyr,console = &uart1" in ov and "serial@40009000" in ov and 'compatible = "senseair,s8"' in ov
+    assert "zephyr,console = &uart1" in ov and "serial@40009000" in ov and "interrupts = <17 0>" in ov and 'compatible = "senseair,s8"' in ov
     d["zigbee"]["debug"] = True
     with pytest.raises(ConfigError, match="debug console"):
         render(Config.model_validate(d), tmp_path / "b", EX)
