@@ -1,0 +1,61 @@
+# A three-button battery remote (a sleepy end device). What a button does is chosen per button:
+#   mode:          what it does out of the box (and after a reset to factory settings)
+#   configurable:  the coordinator may change it: the cluster 0x0007 of the endpoint gets the attributes
+#                  0xF000 press_mode (kept in the NV), 0xF001 scene_id, 0xF002 group_id
+#   modes:         the modes it may be changed to (the default: all)
+# Modes: toggle, momentary, multifunction (hold/single..quintuple/release as a Multistate Input value),
+#        level_up, level_down (single On/Off, double a step, hold a move), scene (recall a scene).
+# A press that is waited on (multifunction, level) keeps the device awake until its window is over.
+zigbee:
+  name: remote-3btn
+  manufacturer: freesbee
+  model: REMOTE-GEN-3
+  chip: tlsr8258
+  ota_image_type: 0x5B32
+
+pins:
+  p1: {pin: PA4, pull: up, inverted: true}
+  p2: {pin: PA5, pull: up, inverted: true}
+  p3: {pin: PA6, pull: up, inverted: true}
+  led: {pin: PB4}
+
+status_led: led
+
+components:
+  - {id: k1, type: binary_input, pin: p1, debounce: 30ms}
+  - {id: k2, type: binary_input, pin: p2, debounce: 30ms}
+  - {id: k3, type: binary_input, pin: p3, debounce: 30ms}
+  - {id: bat, type: battery_adc}
+
+service:
+  hold: 5s
+  search_time: 60s
+  inputs: any
+
+endpoints:
+  - id: 1
+    device: on_off_light_switch
+    clusters:
+      power_config: {source: bat}
+      on_off_switch:
+        source: k1
+        mode: toggle
+        configurable: true
+        window: 500ms             # between the clicks of one gesture
+        hold: 500ms               # pressed this long is a hold
+  - id: 2
+    device: on_off_light_switch
+    clusters:
+      on_off_switch:
+        source: k2
+        mode: level_up
+        configurable: true
+        modes: [toggle, level_up, level_down, scene]
+  - id: 3
+    device: on_off_light_switch
+    clusters:
+      on_off_switch:
+        source: k3
+        mode: scene
+        configurable: true
+        scene: {id: 1, group: 0}  # group 0: the binding of the endpoint

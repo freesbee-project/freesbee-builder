@@ -1169,3 +1169,35 @@ def test_slow_sensors_are_read_in_the_background(tmp_path):
     s["components"].append({"id": "q", "type": "bh1750"})
     render(Config.model_validate(s), tmp_path / "d", EX)
     assert "sensor_queue" not in (tmp_path / "d" / "zb_device.c").read_text()
+
+
+def _remote(tmp_path, **ep_patch):
+    d = yaml.safe_load((EX / "remote-3btn.yaml").read_text())
+    for k, v in ep_patch.items():
+        d["endpoints"][0]["clusters"]["on_off_switch"][k] = v
+    render(Config.model_validate(d), tmp_path)
+    return (tmp_path / "zb_device.c").read_text(), (tmp_path / "prj.conf").read_text()
+
+
+def test_configurable_button_has_settings_in_the_switch_config_cluster(tmp_path):
+    c, conf = _remote(tmp_path)
+    assert "zbr_button_event(&btn1, active)" in c
+    assert "0xF000, ZCL_DATA_TYPE_ENUM8, (ACCESS_CONTROL_READ | ACCESS_CONTROL_WRITE)" in c   # press_mode, writable
+    assert "zcl_registerCluster(ep, 0x0007" in c and "zcl_registerCluster(ep, 0x0012" in c    # + multistate
+    assert "CONFIG_ZIGBEE_ZCL_SCENE=y" in conf and "CONFIG_ZIGBEE_ZCL_LEVEL_CTRL=y" in conf
+
+
+def test_fixed_button_has_no_settings(tmp_path):
+    c, _ = _remote(tmp_path, configurable=False, modes=["toggle"])
+    assert "btn1_mode" in c and "ep1_swcfg1" not in c
+
+
+@pytest.mark.parametrize("patch,msg", [
+    ({"mode": "double"}, "mode must be one of"),
+    ({"configurable": False, "modes": ["toggle", "scene"]}, "need configurable"),
+    ({"modes": ["scene"]}, "not in modes"),
+    ({"window": "10ms"}, "out of"),
+])
+def test_button_errors(tmp_path, patch, msg):
+    with pytest.raises(ConfigError, match=msg):
+        _remote(tmp_path, **patch)

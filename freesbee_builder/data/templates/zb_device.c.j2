@@ -28,6 +28,9 @@
 {% if switches %}
 #include "zbr_switch.h"
 {% endif %}
+{% if buttons %}
+#include "zbr_button.h"
+{% endif %}
 {% if ias %}
 #include "zbr_ias.h"
 {% endif %}
@@ -533,6 +536,24 @@ static af_simple_descriptor_t ep{{ ep.id }}_desc = {
 
 {% endfor %}
 /* ---- inputs -------------------------------------------------------- */
+{% for b in buttons %}
+{% for line in b.consts %}
+{{ line }}
+{% endfor %}
+static struct zbr_button {{ b.var }} = {
+	.ep = {{ b.ep }},
+	.mode = {{ b.mode }},
+	.allowed = 0x{{ '%02X' % b.mask }},
+	.default_mode = {{ b.default }},
+	.action = {{ b.action }},
+	.release = {{ b.release }},
+	.scene_id = {{ b.scene }},
+	.group_id = {{ b.group }},
+	.window_ms = {{ b.window }},
+	.hold_ms = {{ b.hold }},
+	.present_value = {{ b.pv }},
+};
+{% endfor %}
 {% for c in comps.values() if c.kind == 'binary_input' %}
 {% if plugin_files %}
 static bool {{ c.id }}_active;

@@ -52,6 +52,28 @@ network (the stack refuses it), which needs a change in the Zephyr fork.
   previous` or `on` on its endpoint is an error). For a door strike, a gate, a bell. See
   `examples/intercom-line.yaml`.
 
+## Buttons that do more than one thing
+
+`on_off_switch` takes a mode per button (`examples/remote-3btn.yaml`); without `mode`, `configurable` and the
+rest it is the plain switch above (`action`, `release_action`).
+
+    on_off_switch:
+      source: k1
+      mode: toggle            # what it does out of the box, and after a reset to factory settings
+      configurable: true      # the coordinator may change it (kept in the NV; the reset erases it)
+      modes: [toggle, level_up, level_down, scene]    # the ones it may be changed to (default: all)
+      scene: {id: 1, group: 0}                        # group 0: the binding of the endpoint
+      window: 500ms           # between the clicks of one gesture
+      hold: 500ms             # pressed this long is a hold
+
+Modes: `toggle`, `momentary` (the press and the release), `multifunction` (hold, single .. quintuple and release
+as the present value of a Multistate Input, 0, 1..5, 255), `level_up` / `level_down` (single On/Off, double a
+Level step, hold a Level move, release a stop), `scene` (Scenes recall, to the group or the binding).
+`configurable: true` puts three attributes in the On/Off Switch Configuration cluster (0x0007) of the endpoint:
+`0xF000` press_mode (index in the list above), `0xF001` scene_id, `0xF002` group_id; a mode outside `modes` falls
+back to `mode`. The mode is read when a gesture starts and kept to its end. A sleepy device stays awake from
+the first press to the end of the window. Built for the TLSR8258; **not run on hardware**.
+
 ## C plugins: components, events and timers
 
 A project with `plugins:` gets, in the generated `zb_user.h` (from the component ids of the YAML; everything runs on

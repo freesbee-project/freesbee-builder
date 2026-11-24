@@ -13,7 +13,7 @@ import jinja2
 import yaml
 
 from .chip import Chip, ConfigError, DATA, Pin
-from .config import ComponentCfg, Config
+from .config import ComponentCfg, Config, CustomAttr, CustomCluster
 from .units import millis, seconds
 
 ACCESS = {"R": "ACCESS_CONTROL_READ", "RW": "(ACCESS_CONTROL_READ | ACCESS_CONTROL_WRITE)",
@@ -75,6 +75,7 @@ class Ctx:
     n_store: int = 0
     customs: list[dict] = field(default_factory=list)
     lights: list[dict] = field(default_factory=list)
+    buttons: list[dict] = field(default_factory=list)   # gesture engines (zbr_button)
     needs_serial: bool = False
     uarts_used: dict = field(default_factory=dict)    # UART node -> the component on it
     pin_wake: bool = True       # a pin can end the chip's deep sleep (chip.yaml sleep: pin_wake)
@@ -751,7 +752,7 @@ def resolve(cfg: Config):
     return {
         "cfg": cfg, "chip": chip, "sleepy": sleepy, "power": power, "poll_interval": poll_interval,
         "eps": eps, "ctx": ctx,
-        "bindings": bindings, "writes": writes, "defaults": defaults, "inputs": ctx.inputs, "inputs_used": bool(ctx.inputs), "onoffs": ctx.onoffs, "lights": ctx.lights, "service": service, "customs": ctx.customs, "switches": any(ep["switch"] for ep in eps), "ias": ctx.ias, "items": items, "cluster_max": ctx_cluster_max, "group_max": group_max,
+        "bindings": bindings, "writes": writes, "defaults": defaults, "inputs": ctx.inputs, "inputs_used": bool(ctx.inputs), "onoffs": ctx.onoffs, "lights": ctx.lights, "service": service, "customs": ctx.customs, "switches": any(ep["switch"] for ep in eps), "buttons": ctx.buttons, "ias": ctx.ias, "items": items, "cluster_max": ctx_cluster_max, "group_max": group_max,
         "attr_max": max(ZCL_ATTRIBUTE_NUM_MAX_DEFAULT, max_attrs), "overlay_tail": overlay_tail,
         "ports": chip.ports(ctx.pins_used),
     }
@@ -813,24 +814,92 @@ def _use_input(ctx, name, mode, who):
     return comp
 
 
+BUTTON_MODES = ["toggle", "momentary", "multifunction", "level_up", "level_down", "scene"]
+_SWITCH_KEYS = {"source", "action", "release_action", "mode", "modes", "configurable", "scene", "window", "hold"}
+
+
 def _switch(ctx, e, ep, ccfg, cat, sleepy):
     who = f"endpoint {e.id}/on_off_switch"
-    extra = set(ccfg) - {"source", "action", "release_action"}
+    extra = set(ccfg) - _SWITCH_KEYS
     if extra:
         raise ConfigError(f"{who}: unknown keys {sorted(extra)}")
-    act = _word(ccfg.get("action", "toggle"))
-    rel = _word(ccfg.get("release_action"))
+    smart = any(k in ccfg for k in ("mode", "modes", "configurable", "scene", "window", "hold"))
+    mode = ccfg.get("mode", "toggle")
+    if mode not in BUTTON_MODES:
+        raise ConfigError(f"{who}: mode must be one of {', '.join(BUTTON_MODES)}, got {mode!r}")
+    act = _word(ccfg.get("action", "on" if mode == "momentary" else "toggle"))
+    rel = _word(ccfg.get("release_action", "off" if mode == "momentary" and "action" not in ccfg else None))
     for a in (act, rel):
         if a is not None and a not in cat["actions"]:
             raise ConfigError(f"{who}: action must be one of {', '.join(cat['actions'])}, got {a!r}")
     comp = _use_input(ctx, ccfg.get("source"), 1, who)
     if sleepy and not comp["wake"]:
         raise ConfigError(f"{who}: a sleepy switch needs wake: true on '{ccfg['source']}'")
-    stmt = f"if (active) {{ zbr_switch_send({e.id}, {cat['actions'][act]}); }}"
-    if rel:
-        stmt = stmt[:-1] + f"}} else {{ zbr_switch_send({e.id}, {cat['actions'][rel]}); }}"
-    comp["users"].append(stmt)
-    ep["out"].append(cat["out_cluster"])
+    if not smart:
+        stmt = f"if (active) {{ zbr_switch_send({e.id}, {cat['actions'][act]}); }}"
+        if rel:
+            stmt = stmt[:-1] + f"}} else {{ zbr_switch_send({e.id}, {cat['actions'][rel]}); }}"
+        comp["users"].append(stmt)
+        ep["out"].append(cat["out_cluster"])
+        ep["switch"] = True
+        return
+    _smart_switch(ctx, e, ep, ccfg, cat, comp, mode, act, rel, who)
+
+
+def _smart_switch(ctx, e, ep, ccfg, cat, comp, mode, act, rel, who):
+    """A button with the gesture engine: a fixed mode, or one the coordinator writes (configurable)."""
+    configurable = bool(ccfg.get("configurable", False))
+    modes = ccfg.get("modes", BUTTON_MODES if configurable else [mode])
+    if not isinstance(modes, list) or not modes or any(m not in BUTTON_MODES for m in modes):
+        raise ConfigError(f"{who}: modes: is a list of {', '.join(BUTTON_MODES)}")
+    if mode not in modes:
+        raise ConfigError(f"{who}: mode {mode!r} is not in modes {modes}")
+    if "modes" in ccfg and not configurable and len(modes) > 1:
+        raise ConfigError(f"{who}: several modes need configurable: true (the coordinator picks one)")
+    scene = ccfg.get("scene", {})
+    if not isinstance(scene, dict) or set(scene) - {"id", "group"}:
+        raise ConfigError(f"{who}: scene: is {{id: 1, group: 0}}")
+    sid, gid = int(scene.get("id", 1)), int(scene.get("group", 0))
+    if not 0 <= sid <= 255 or not 0 <= gid <= 0xFFF7:
+        raise ConfigError(f"{who}: scene id is 0..255, group 0..0xFFF7")
+    window = _ms(f"{who}", "window", ccfg.get("window", "500ms"), 100, 2000)
+    hold = _ms(f"{who}", "hold", ccfg.get("hold", "500ms"), 200, 5000)
+    ix = {m: i for i, m in enumerate(BUTTON_MODES)}
+    mask = sum(1 << ix[m] for m in modes)
+    var = f"btn{e.id}"
+    b = {"var": var, "ep": e.id, "action": cat["actions"][act], "release": cat["actions"][rel] if rel else "-1",
+         "window": window, "hold": hold, "mask": mask, "default": ix[mode], "consts": [], "pv": "NULL"}
+    if configurable:
+        cc = CustomCluster(name=f"swcfg{e.id}", id=0x0007, attributes=[
+            CustomAttr(id=0xF000, name="press_mode", type="enum8", access="rw", persist=True, default=ix[mode]),
+            CustomAttr(id=0xF001, name="scene_id", type="uint8", access="rw", persist=True, default=sid),
+            CustomAttr(id=0xF002, name="group_id", type="uint16", access="rw", persist=True, default=gid)])
+        _custom(ctx, e, ep, {}, cc, False)
+        pre = f"ep{e.id}_swcfg{e.id}"
+        b.update(mode=f"&{pre}_press_mode", scene=f"&{pre}_scene_id", group=f"&{pre}_group_id")
+    else:
+        b["consts"] = [f"static const uint8_t {var}_mode = {ix[mode]};",
+                       f"static const uint8_t {var}_scene = {sid};",
+                       f"static const uint16_t {var}_group = {gid};"]
+        b.update(mode=f"&{var}_mode", scene=f"&{var}_scene", group=f"&{var}_group")
+    if "multifunction" in modes:
+        mc = CustomCluster(name=f"msi{e.id}", id=0x0012, attributes=[
+            CustomAttr(id=0x0055, name="present_value", type="uint16", default=300),
+            CustomAttr(id=0x004A, name="number_of_states", type="uint16", default=256),
+            CustomAttr(id=0x0051, name="out_of_service", type="bool"),
+            CustomAttr(id=0x006F, name="status_flags", type="bitmap8")])
+        _custom(ctx, e, ep, {}, mc, False)
+        b["pv"] = f"&ep{e.id}_msi{e.id}_present_value"
+    outs = [cat["out_cluster"]]
+    if {"level_up", "level_down"} & set(modes):
+        outs.append("ZCL_CLUSTER_GEN_LEVEL_CONTROL")
+        ctx.kconfig.append("CONFIG_ZIGBEE_ZCL_LEVEL_CTRL=y")
+    if "scene" in modes:
+        outs.append("ZCL_CLUSTER_GEN_SCENES")
+        ctx.kconfig.append("CONFIG_ZIGBEE_ZCL_SCENE=y")
+    ep["out"] += [o for o in outs if o not in ep["out"]]
+    ctx.buttons.append(b)
+    comp["users"].append(f"zbr_button_event(&{var}, active);")
     ep["switch"] = True
 
 
