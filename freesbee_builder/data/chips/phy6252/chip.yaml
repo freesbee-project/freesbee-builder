@@ -1,13 +1,14 @@
 name: phy6252
 board: pb_03f                      # Ai-Thinker PB-03F (Phyplus PHY6252, Cortex-M0, 256 KB flash, 64 KB RAM)
 toolchain: gnuarmemb               # GNU Arm Embedded (arm-none-eabi-gcc), or the ARM toolchain of the Zephyr SDK
-# MCUboot through sysbuild: the loader (table of the boot ROM at flash 0x2000, code XIP at 0x11002400) and the
-# application signed for slot 0 at 0x10000. ONE slot: the XIP window is 127 KB, there is no room for a
-# second one, so no OTA file: the application is replaced through the loader's serial recovery.
-build: {driver: sysbuild, loader_image: zephyr.phy6252.bin, sb_config: [SB_CONFIG_MCUBOOT_MODE_SINGLE_APP=y]}
+# MCUboot through sysbuild with two slots (the fork's pb_03f.dts, 512 KB of flash): the loader (table of the boot ROM
+# at flash 0x2000, code XIP at 0x11010100) and the application signed for slot 0 at 0x18000, 0x32000 long; slot 1 at
+# 0x4A000 takes a new image, MCUboot swaps it in (swap using move, no scratch area). The NV storage is the last
+# 16 KB (0x7C000). The loader has 0x7F00 bytes: no signature check (the sysbuild default, RSA, pulls in mbedtls: 4 KB over).
+build: {driver: sysbuild, loader_image: zephyr.phy62x2.bin, sb_config: [SB_CONFIG_MCUBOOT_MODE_SWAP_USING_MOVE=y, SB_CONFIG_BOOT_SIGNATURE_TYPE_NONE=y]}
 roles: [router, end_device]
 sleep: null                        # the stack has no sleep on this chip: an end device stays awake
-ota: false                         # no slot 1: the .zigbee file would have nowhere to go
+ota: true                          # slot 1: the .zigbee file is the signed image for the coordinator
 snippet: null
 pins:
   # Pads are named as on the chip (P7), the GPIO controller of the board counts them by index (the list order)
@@ -29,6 +30,6 @@ uart:
 led0_node: false                   # the board has no gpio-leds node: the overlay makes one
 # the fork builds the router of this chip with logging off; this is the end device's default too
 kconfig_all: [CONFIG_LOG=n]
-# loader image from 0x2000 (its table, then the code to 0x10000); slot 0 at 0x10000, 0x20000 long (the MCUboot
-# header 0x200 and the application). The full image starts at 0x2000.
-flash: {loader_offset: 0x2000, loader_end: 0x10000, slot_offset: 0x10000, slot_size: 0x20000}
+# loader image from 0x2000 (its table, then the code to 0x18000); slot 0 at 0x18000, 0x32000 long (the MCUboot header
+# 0x200 and the application). The full image starts at 0x2000.
+flash: {loader_offset: 0x2000, loader_end: 0x18000, slot_offset: 0x18000, slot_size: 0x32000}

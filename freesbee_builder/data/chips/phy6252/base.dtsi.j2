@@ -3,26 +3,13 @@
 #include <zephyr/dt-bindings/i2c/i2c.h>
 
 /*
- * The flash map of MCUboot (the same as in its board overlay): the loader image at 0x2000, slot 0 at
- * 0x10000, the NV storage at 0x3d000. The application is linked into slot 0 (after the MCUboot header). The
- * linker adds the offset of the code partition to the start of the flash node, so that starts at 0.
+ * The flash map is the board's (pb_03f.dts: MCUboot at 0x10100, slot 0 at 0x18000, slot 1 at 0x4A000, the NV
+ * storage at 0x7C000). The application is linked into slot 0 after the MCUboot header; its offsets are relative
+ * to the whole flash, as in the fork's pb_03f_mcuboot.overlay.
  */
 / {
 	chosen {
-		zephyr,code-partition = &slot0_partition;
-	};
-};
-
-&flash0 {
-	reg = <0x11000000 0x30000>;
-};
-
-&flash_memory {
-	partitions {
-		slot0_partition: partition@10000 {
-			label = "image-0";
-			reg = <0x00010000 0x00020000>;
-		};
+		zephyr,flash = &flash_memory;
 	};
 };
 {% for p in ports %}
