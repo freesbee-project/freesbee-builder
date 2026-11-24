@@ -4,6 +4,8 @@
 # (a binary release), the Zephyr SDK toolchains for ARM and RISC-V. Nothing is compiled here. Build it with docker/build.sh (it passes the pins).
 #
 #   docker run --rm -v "$PWD":/work freesbee-builder build device.yaml -o out
+#   docker run --rm -p 6053:6053 -v "$PWD":/config freesbee-builder dashboard /config --host 0.0.0.0
+# The same image is the Home Assistant add-on (addon/).
 #
 ARG UBUNTU=ubuntu:24.04
 
@@ -77,7 +79,10 @@ COPY --from=llvm-tc32 /opt/tc32-llvm /opt/tc32-llvm
 # The builder
 COPY pyproject.toml /src/pyproject.toml
 COPY freesbee_builder /src/freesbee_builder
-RUN pip install --no-cache-dir /src
+RUN pip install --no-cache-dir "/src[web]"
+# The templates of a new device in the dashboard
+COPY examples /opt/examples
+COPY docker/entrypoint.sh /entrypoint.sh
 
 # What freesbee-builder reads (see README, "Chips")
 ENV ZEPHYR_BASE=/opt/ws/zephyr \
@@ -87,8 +92,10 @@ ENV ZEPHYR_BASE=/opt/ws/zephyr \
     ZEPHYR_SDK_INSTALL_DIR=/opt/zephyr-sdk \
     WEST=/opt/venv/bin/west \
     PYTHON=/opt/venv/bin/python \
+    ZBR_EXAMPLES=/opt/examples \
     HOME=/tmp
 
 WORKDIR /work
-ENTRYPOINT ["freesbee-builder"]
+# Started by the Home Assistant Supervisor (no arguments, SUPERVISOR_TOKEN set) it is the dashboard; else the CLI.
+ENTRYPOINT ["/entrypoint.sh"]
 CMD ["--help"]

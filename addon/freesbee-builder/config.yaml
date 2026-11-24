@@ -1,0 +1,17 @@
+name: Freesbee Device Builder
+version: edge   # the tag of the image (edge, or a release)
+slug: freesbee_builder
+description: Build Zigbee device firmware (Zephyr) from a YAML description
+url: https://github.com/freesbee-project/freesbee-builder
+arch: [amd64, aarch64]
+# One image: the same as the CLI's (docker/Dockerfile); started by the Supervisor it is the dashboard.
+image: ghcr.io/freesbee-project/freesbee-builder
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:zigbee
+panel_title: Freesbee Builder
+init: false
+startup: services
+boot: manual
+map:
+  - addon_config:rw       # the device files: /config in the add-on, /addon_configs/<id>_freesbee_builder on the host

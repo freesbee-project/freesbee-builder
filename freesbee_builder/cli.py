@@ -1,4 +1,4 @@
-"""freesbee-builder validate|generate|build"""
+"""freesbee-builder validate|generate|build|dashboard"""
 from __future__ import annotations
 
 import argparse
@@ -50,7 +50,22 @@ def main(argv=None):
         p.add_argument("--board", help="a board file (chip and pins) used instead of the device file's own")
         if name == "build":
             p.add_argument("--env-file", help="sh file setting ZEPHYR_BASE etc.")
+    d = sub.add_parser("dashboard", help="the web interface (needs the [web] extra)")
+    d.add_argument("dir", nargs="?", default=".", help="the directory of the device files (default: .)")
+    d.add_argument("--host", default="127.0.0.1")
+    d.add_argument("--port", type=int, default=6053)
+    d.add_argument("--data-dir", help="where the builds go, in build/ (default: the device directory)")
+    d.add_argument("--examples", help="the directory of the templates for a new device")
+    d.add_argument("--env-file", help="sh file setting ZEPHYR_BASE etc.")
     a = ap.parse_args(argv)
+    if a.cmd == "dashboard":
+        try:
+            from .dashboard import serve
+        except ImportError:
+            print("error: the dashboard needs aiohttp: pip install 'freesbee-builder[web]'", file=sys.stderr)
+            return 1
+        serve(a.dir, a.host, a.port, a.data_dir, a.examples, a.env_file)
+        return 0
     try:
         cfg = load(a.config, a.board)
         if a.cmd == "validate":

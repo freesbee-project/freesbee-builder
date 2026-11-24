@@ -132,6 +132,22 @@ The same image builds for the chips below (a build takes about a minute in it). 
 architecture (arm64 or amd64; the TC32 LLVM release has both, checked with its SHA-256). Checked: one build per
 chip on arm64.
 
+## Dashboard and Home Assistant add-on
+
+A web interface in the manner of the ESPHome Device Builder: cards of the devices (the `*.yaml` of a directory),
+an editor with Validate, Install (build, then the OTA file and the images to download), live logs, a new device
+from a template (`examples/`). A build is the CLI run as a subprocess, one at a time; the page uses relative
+URLs, so it works behind Home Assistant's ingress.
+
+    pip install -e '.[web]'
+    freesbee-builder dashboard ./devices --env-file ../zigbee-devices-firmware/scripts/env.local   # http://127.0.0.1:6053
+    docker run --rm -p 6053:6053 -v "$PWD":/config freesbee-builder dashboard /config --host 0.0.0.0
+
+It is the same image as the CLI's: started by the Supervisor (no arguments) it is the dashboard on port 8099.
+Add this repository to the add-on store (`repository.yaml`, `addon/freesbee-builder/`); the add-on pulls
+`ghcr.io/freesbee-project/freesbee-builder:<version>`, its device files are in the add-on's configuration folder and the builds in
+its data. No authentication of its own: on a network other than localhost use the ingress.
+
 ## Clusters: multiplier and divisor
 
 Measured attributes of Electrical Measurement and Simple Metering come with their `multiplier` and `divisor`
