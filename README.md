@@ -68,11 +68,31 @@ rest it is the plain switch above (`action`, `release_action`).
 
 Modes: `toggle`, `momentary` (the press and the release), `multifunction` (hold, single .. quintuple and release
 as the present value of a Multistate Input, 0, 1..5, 255), `level_up` / `level_down` (single On/Off, double a
-Level step, hold a Level move, release a stop), `scene` (Scenes recall, to the group or the binding).
+Level step, hold a Level move, release a stop), `scene` (Scenes recall, to the group or the binding),
+`clicks` (every gesture, single, double, triple and hold, has its own command and group).
 `configurable: true` puts three attributes in the On/Off Switch Configuration cluster (0x0007) of the endpoint:
 `0xF000` press_mode (index in the list above), `0xF001` scene_id, `0xF002` group_id; a mode outside `modes` falls
 back to `mode`. The mode is read when a gesture starts and kept to its end. A sleepy device stays awake from
 the first press to the end of the window. Built for the TLSR8258; **not run on hardware**.
+
+### The clicks mode: a command and a group per gesture
+
+    on_off_switch:
+      source: k1
+      mode: clicks
+      configurable: true
+      gestures:
+        single: {send: toggle, group: 0x0101}
+        double: {send: toggle, group: 0x0102}
+        hold:   {send: brighter, group: 0x0101}     # a Level move up, the release stops it
+
+`send` is `none`, `toggle`, `on`, `off`, `brighter`, `dimmer` (a click: a Level step; the hold: a move) or `scene`
+(with `scene: n`). A gesture with a `group` sends to that group and needs no binding; group 0 sends to the bindings
+of the endpoint. With `configurable: true` each gesture has three attributes in the cluster 0x0007, kept in the NV:
+`cmd` (index of `send` in the list above), `group` and `scene`, at `0xF010 + 4 * n` (n: single 0, double 1,
+triple 2, hold 3). The lamps are put in the groups at the coordinator, and which lamp answers which gesture
+changes without a new firmware. A single click goes out at once when double and triple do nothing, else after
+the window. One endpoint holds all the gestures of a button, so 8 buttons take 8 endpoints.
 
 ## C plugins: components, events and timers
 

@@ -1201,3 +1201,29 @@ def test_fixed_button_has_no_settings(tmp_path):
 def test_button_errors(tmp_path, patch, msg):
     with pytest.raises(ConfigError, match=msg):
         _remote(tmp_path, **patch)
+
+
+def test_clicks_gestures_are_settings_with_a_group_each(tmp_path):
+    c, conf = _remote(tmp_path, mode="clicks", gestures={"single": {"send": "toggle", "group": 0x101},
+                                                         "hold": {"send": "brighter", "group": 0x101}})
+    assert "0xF010, ZCL_DATA_TYPE_ENUM8, (ACCESS_CONTROL_READ | ACCESS_CONTROL_WRITE)" in c    # single_cmd
+    assert "0xF011, ZCL_DATA_TYPE_UINT16" in c and "0xF01C" in c                              # single_group, hold_cmd
+    assert ".gest = {" in c and "CONFIG_ZIGBEE_ZCL_LEVEL_CTRL=y" in conf
+
+
+def test_clicks_fixed_gestures_are_constants(tmp_path):
+    c, _ = _remote(tmp_path, mode="clicks", configurable=False, modes=["clicks"],
+                   gestures={"single": {"send": "toggle", "group": 0x101}})
+    assert "static const uint16_t btn1_single_group = 257;" in c and "ep1_swcfg1" not in c
+
+
+@pytest.mark.parametrize("patch,msg", [
+    ({"mode": "clicks", "configurable": False, "modes": ["clicks"]}, "needs gestures"),
+    ({"gestures": {"single": {"send": "toggle"}}, "modes": ["toggle"]}, "belongs to the mode clicks"),
+    ({"mode": "clicks", "gestures": {"quad": {}}}, "map of single"),
+    ({"mode": "clicks", "gestures": {"single": {"send": "fly"}}}, "send must be one of"),
+    ({"mode": "clicks", "gestures": {"single": {"send": "on", "group": 0xFFFF}}}, "group is"),
+])
+def test_clicks_errors(tmp_path, patch, msg):
+    with pytest.raises(ConfigError, match=msg):
+        _remote(tmp_path, **patch)

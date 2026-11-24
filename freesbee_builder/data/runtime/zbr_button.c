@@ -9,8 +9,10 @@
 #include "os/ev_timer.h"
 #include "zbapi/zb_api.h"
 #include "zcl/general/zcl_level.h"
+#include "zcl/general/zcl_onoff.h"
 #include "zcl/general/zcl_scene.h"
 
+#define CL_ONOFF       0x0006U
 #define CL_LEVEL       0x0008U
 #define CL_SCENES      0x0005U
 #define CL_MULTISTATE  0x0012U
@@ -41,11 +43,11 @@ static bool dest(uint8_t ep, uint16_t cluster, uint16_t group, epInfo_t *dst)
 	return true;
 }
 
-static void level_send(const struct zbr_button *b, uint8_t what, bool up)
+static void level_send(const struct zbr_button *b, uint8_t what, bool up, uint16_t group)
 {
 	epInfo_t dst;
 
-	if (!dest(b->ep, CL_LEVEL, 0U, &dst)) {
+	if (!dest(b->ep, CL_LEVEL, group, &dst)) {
 		return;
 	}
 	switch (what) {
@@ -72,12 +74,33 @@ static void level_send(const struct zbr_button *b, uint8_t what, bool up)
 	zbr_stay_awake(AFTER_MS);
 }
 
-static void scene_send(const struct zbr_button *b)
+static void onoff_send(const struct zbr_button *b, enum zbr_switch_action a, uint16_t group)
 {
 	epInfo_t dst;
-	recallScene_t r = {.groupId = *b->group_id, .transTime = 0U, .sceneId = *b->scene_id};
 
-	if (!dest(b->ep, CL_SCENES, *b->group_id, &dst)) {
+	if (!dest(b->ep, CL_ONOFF, group, &dst)) {
+		return;
+	}
+	switch (a) {
+	case ZBR_SWITCH_ON:
+		(void)zcl_onOff_onCmd(b->ep, &dst, TRUE);
+		break;
+	case ZBR_SWITCH_OFF:
+		(void)zcl_onOff_offCmd(b->ep, &dst, TRUE);
+		break;
+	default:
+		(void)zcl_onOff_toggleCmd(b->ep, &dst, TRUE);
+		break;
+	}
+	zbr_stay_awake(AFTER_MS);
+}
+
+static void scene_send(const struct zbr_button *b, uint8_t scene, uint16_t group)
+{
+	epInfo_t dst;
+	recallScene_t r = {.groupId = group, .transTime = 0U, .sceneId = scene};
+
+	if (!dest(b->ep, CL_SCENES, group, &dst)) {
 		return;
 	}
 	(void)zcl_scene_recallSceneCmd(b->ep, &dst, TRUE, &r);
@@ -108,6 +131,43 @@ static void finish(struct zbr_button *b)
 	b->count = 0U;
 }
 
+/* A gesture of the clicks mode: the command of it to the group (or the bindings) it is set for */
+static void gesture_fire(const struct zbr_button *b, unsigned int g)
+{
+	const struct zbr_gesture *x = &b->gest[g];
+	uint16_t grp = *x->group;
+	bool hold = g == ZBR_G_HOLD;
+
+	switch (*x->cmd) {
+	case ZBR_CMD_TOGGLE:
+		onoff_send(b, ZBR_SWITCH_TOGGLE, grp);
+		break;
+	case ZBR_CMD_ON:
+		onoff_send(b, ZBR_SWITCH_ON, grp);
+		break;
+	case ZBR_CMD_OFF:
+		onoff_send(b, ZBR_SWITCH_OFF, grp);
+		break;
+	case ZBR_CMD_BRIGHTER:
+		level_send(b, hold ? 0U : 2U, true, grp);
+		break;
+	case ZBR_CMD_DIMMER:
+		level_send(b, hold ? 0U : 2U, false, grp);
+		break;
+	case ZBR_CMD_SCENE:
+		scene_send(b, *x->scene, grp);
+		break;
+	default:
+		break;
+	}
+}
+
+/* The clicks of the gesture: 1 single, 2 double, more triple */
+static unsigned int click_gesture(uint8_t count)
+{
+	return count <= 1U ? ZBR_G_SINGLE : (count == 2U ? ZBR_G_DOUBLE : ZBR_G_TRIPLE);
+}
+
 static int timer_cb(void *arg)
 {
 	struct zbr_button *b = arg;
@@ -118,18 +178,22 @@ static int timer_cb(void *arg)
 		b->held = true;
 		if (b->gesture_mode == ZBR_BTN_MULTI) {
 			press_report(b, ZBR_PRESS_HOLD);
+		} else if (b->gesture_mode == ZBR_BTN_CLICKS) {
+			gesture_fire(b, ZBR_G_HOLD);
 		} else {
-			level_send(b, 0U, up);
+			level_send(b, 0U, up, 0U);
 		}
 		return -1;
 	}
 	/* the window after the last release is over: the clicks are counted */
 	if (b->gesture_mode == ZBR_BTN_MULTI) {
 		press_report(b, MIN(b->count, MAX_CLICKS));
+	} else if (b->gesture_mode == ZBR_BTN_CLICKS) {
+		gesture_fire(b, click_gesture(b->count));
 	} else if (b->count == 1U) {
 		zbr_switch_send(b->ep, up ? ZBR_SWITCH_ON : ZBR_SWITCH_OFF);
 	} else if (b->count == 2U) {
-		level_send(b, 2U, up);
+		level_send(b, 2U, up, 0U);
 	}
 	finish(b);
 	return -1;
@@ -164,7 +228,7 @@ void zbr_button_event(struct zbr_button *b, bool active)
 			zbr_switch_send(b->ep, b->action);
 			break;
 		case ZBR_BTN_SCENE:
-			scene_send(b);
+			scene_send(b, *b->scene_id, *b->group_id);
 			b->pending = false;
 			break;
 		default:
@@ -188,6 +252,7 @@ void zbr_button_event(struct zbr_button *b, bool active)
 		b->pending = false;
 		break;
 	case ZBR_BTN_MULTI:
+	case ZBR_BTN_CLICKS:
 	case ZBR_BTN_LEVEL_UP:
 	case ZBR_BTN_LEVEL_DOWN:
 		if (b->held) {                 /* the end of a hold */
@@ -196,9 +261,23 @@ void zbr_button_event(struct zbr_button *b, bool active)
 			}
 			if (b->gesture_mode == ZBR_BTN_MULTI) {
 				press_report(b, ZBR_PRESS_RELEASE);
+			} else if (b->gesture_mode == ZBR_BTN_CLICKS) {
+				uint8_t hold = *b->gest[ZBR_G_HOLD].cmd;
+
+				if (hold == ZBR_CMD_BRIGHTER || hold == ZBR_CMD_DIMMER) {
+					level_send(b, 1U, false, *b->gest[ZBR_G_HOLD].group);
+				}
 			} else {
-				level_send(b, 1U, false);
+				level_send(b, 1U, false, 0U);
 			}
+			finish(b);
+		} else if (b->gesture_mode == ZBR_BTN_CLICKS && b->count == 1U &&
+			   *b->gest[ZBR_G_DOUBLE].cmd == ZBR_CMD_NONE && *b->gest[ZBR_G_TRIPLE].cmd == ZBR_CMD_NONE) {
+			/* nothing waits for a second click: the single one goes out now, not after the window */
+			if (b->timer != NULL) {
+				(void)ev_timer_taskCancel((ev_timer_event_t **)&b->timer);
+			}
+			gesture_fire(b, ZBR_G_SINGLE);
 			finish(b);
 		} else {                       /* a click: wait for the next one */
 			arm(b, b->window_ms);

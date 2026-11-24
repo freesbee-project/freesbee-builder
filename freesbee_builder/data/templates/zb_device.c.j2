@@ -552,6 +552,13 @@ static struct zbr_button {{ b.var }} = {
 	.window_ms = {{ b.window }},
 	.hold_ms = {{ b.hold }},
 	.present_value = {{ b.pv }},
+{% if b.gest %}
+	.gest = {
+{% for c, g, sc in b.gest %}
+		{ .cmd = {{ c }}, .group = {{ g }}, .scene = {{ sc }} },
+{% endfor %}
+	},
+{% endif %}
 };
 {% endfor %}
 {% for c in comps.values() if c.kind == 'binary_input' %}

@@ -814,8 +814,10 @@ def _use_input(ctx, name, mode, who):
     return comp
 
 
-BUTTON_MODES = ["toggle", "momentary", "multifunction", "level_up", "level_down", "scene"]
-_SWITCH_KEYS = {"source", "action", "release_action", "mode", "modes", "configurable", "scene", "window", "hold"}
+BUTTON_MODES = ["toggle", "momentary", "multifunction", "level_up", "level_down", "scene", "clicks"]
+GESTURES = ["single", "double", "triple", "hold"]
+GESTURE_CMDS = ["none", "toggle", "on", "off", "brighter", "dimmer", "scene"]
+_SWITCH_KEYS = {"source", "action", "release_action", "mode", "modes", "configurable", "scene", "window", "hold", "gestures"}
 
 
 def _switch(ctx, e, ep, ccfg, cat, sleepy):
@@ -823,7 +825,7 @@ def _switch(ctx, e, ep, ccfg, cat, sleepy):
     extra = set(ccfg) - _SWITCH_KEYS
     if extra:
         raise ConfigError(f"{who}: unknown keys {sorted(extra)}")
-    smart = any(k in ccfg for k in ("mode", "modes", "configurable", "scene", "window", "hold"))
+    smart = any(k in ccfg for k in ("mode", "modes", "configurable", "scene", "window", "hold", "gestures"))
     mode = ccfg.get("mode", "toggle")
     if mode not in BUTTON_MODES:
         raise ConfigError(f"{who}: mode must be one of {', '.join(BUTTON_MODES)}, got {mode!r}")
@@ -846,6 +848,43 @@ def _switch(ctx, e, ep, ccfg, cat, sleepy):
     _smart_switch(ctx, e, ep, ccfg, cat, comp, mode, act, rel, who)
 
 
+def _gestures(who, raw, enabled):
+    """gestures: {single: {send: toggle, group: 0x0101, scene: 1}, double: ..., triple: ..., hold: ...} as numbers"""
+    raw = raw or {}
+    if not isinstance(raw, dict) or set(raw) - set(GESTURES):
+        raise ConfigError(f"{who}: gestures: is a map of {', '.join(GESTURES)}")
+    if raw and not enabled:
+        raise ConfigError(f"{who}: gestures: belongs to the mode clicks (add it to modes)")
+    out = {}
+    for g in GESTURES:
+        d = raw.get(g) or {}
+        if not isinstance(d, dict) or set(d) - {"send", "group", "scene"}:
+            raise ConfigError(f"{who}: gestures.{g}: is {{send: toggle, group: 0x0101, scene: 1}}")
+        send = _word(d.get("send", "none"))
+        if send not in GESTURE_CMDS:
+            raise ConfigError(f"{who}: gestures.{g}.send must be one of {', '.join(GESTURE_CMDS)}, got {send!r}")
+        grp, sc = int(d.get("group", 0)), int(d.get("scene", 1))
+        if not 0 <= grp <= 0xFFF7 or not 0 <= sc <= 255:
+            raise ConfigError(f"{who}: gestures.{g}: group is 0..0xFFF7, scene 0..255")
+        out[g] = {"cmd": GESTURE_CMDS.index(send), "group": grp, "scene": sc}
+    return out
+
+
+def _gesture_attrs(gest, enabled):
+    """Settings of the gestures in the cluster: command, group and scene each (0xF010 + 4 per gesture)."""
+    if not enabled:
+        return []
+    out = []
+    for i, g in enumerate(GESTURES):
+        base = 0xF010 + 4 * i
+        out += [CustomAttr(id=base, name=f"{g}_cmd", type="enum8", access="rw", persist=True, default=gest[g]["cmd"]),
+                CustomAttr(id=base + 1, name=f"{g}_group", type="uint16", access="rw", persist=True,
+                           default=gest[g]["group"]),
+                CustomAttr(id=base + 2, name=f"{g}_scene", type="uint8", access="rw", persist=True,
+                           default=gest[g]["scene"])]
+    return out
+
+
 def _smart_switch(ctx, e, ep, ccfg, cat, comp, mode, act, rel, who):
     """A button with the gesture engine: a fixed mode, or one the coordinator writes (configurable)."""
     configurable = bool(ccfg.get("configurable", False))
@@ -866,6 +905,9 @@ def _smart_switch(ctx, e, ep, ccfg, cat, comp, mode, act, rel, who):
     hold = _ms(f"{who}", "hold", ccfg.get("hold", "500ms"), 200, 5000)
     ix = {m: i for i, m in enumerate(BUTTON_MODES)}
     mask = sum(1 << ix[m] for m in modes)
+    gest = _gestures(who, ccfg.get("gestures"), "clicks" in modes)
+    if mode == "clicks" and not configurable and all(g["cmd"] == 0 for g in gest.values()):
+        raise ConfigError(f"{who}: mode clicks needs gestures: (or configurable: true)")
     var = f"btn{e.id}"
     b = {"var": var, "ep": e.id, "action": cat["actions"][act], "release": cat["actions"][rel] if rel else "-1",
          "window": window, "hold": hold, "mask": mask, "default": ix[mode], "consts": [], "pv": "NULL"}
@@ -873,15 +915,25 @@ def _smart_switch(ctx, e, ep, ccfg, cat, comp, mode, act, rel, who):
         cc = CustomCluster(name=f"swcfg{e.id}", id=0x0007, attributes=[
             CustomAttr(id=0xF000, name="press_mode", type="enum8", access="rw", persist=True, default=ix[mode]),
             CustomAttr(id=0xF001, name="scene_id", type="uint8", access="rw", persist=True, default=sid),
-            CustomAttr(id=0xF002, name="group_id", type="uint16", access="rw", persist=True, default=gid)])
+            CustomAttr(id=0xF002, name="group_id", type="uint16", access="rw", persist=True, default=gid),
+            *_gesture_attrs(gest, "clicks" in modes)])
         _custom(ctx, e, ep, {}, cc, False)
         pre = f"ep{e.id}_swcfg{e.id}"
         b.update(mode=f"&{pre}_press_mode", scene=f"&{pre}_scene_id", group=f"&{pre}_group_id")
+        b["gest"] = [(f"&{pre}_{g}_cmd", f"&{pre}_{g}_group", f"&{pre}_{g}_scene") for g in GESTURES] \
+            if "clicks" in modes else []
     else:
         b["consts"] = [f"static const uint8_t {var}_mode = {ix[mode]};",
                        f"static const uint8_t {var}_scene = {sid};",
                        f"static const uint16_t {var}_group = {gid};"]
         b.update(mode=f"&{var}_mode", scene=f"&{var}_scene", group=f"&{var}_group")
+        b["gest"] = []
+        if "clicks" in modes:
+            for g in GESTURES:
+                b["consts"] += [f"static const uint8_t {var}_{g}_cmd = {gest[g]['cmd']};",
+                                f"static const uint16_t {var}_{g}_group = {gest[g]['group']};",
+                                f"static const uint8_t {var}_{g}_scene = {gest[g]['scene']};"]
+            b["gest"] = [(f"&{var}_{g}_cmd", f"&{var}_{g}_group", f"&{var}_{g}_scene") for g in GESTURES]
     if "multifunction" in modes:
         mc = CustomCluster(name=f"msi{e.id}", id=0x0012, attributes=[
             CustomAttr(id=0x0055, name="present_value", type="uint16", default=300),
@@ -894,7 +946,10 @@ def _smart_switch(ctx, e, ep, ccfg, cat, comp, mode, act, rel, who):
     if {"level_up", "level_down"} & set(modes):
         outs.append("ZCL_CLUSTER_GEN_LEVEL_CONTROL")
         ctx.kconfig.append("CONFIG_ZIGBEE_ZCL_LEVEL_CTRL=y")
-    if "scene" in modes:
+    if "clicks" in modes:
+        outs += [o for o in ("ZCL_CLUSTER_GEN_LEVEL_CONTROL",) if o not in outs]
+        ctx.kconfig.append("CONFIG_ZIGBEE_ZCL_LEVEL_CTRL=y")
+    if {"scene", "clicks"} & set(modes):
         outs.append("ZCL_CLUSTER_GEN_SCENES")
         ctx.kconfig.append("CONFIG_ZIGBEE_ZCL_SCENE=y")
     ep["out"] += [o for o in outs if o not in ep["out"]]

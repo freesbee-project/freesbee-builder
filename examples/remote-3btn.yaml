@@ -59,3 +59,10 @@ endpoints:
         mode: scene
         configurable: true
         scene: {id: 1, group: 0}  # group 0: the binding of the endpoint
+        # clicks: every gesture has its own command and group, both writable from the coordinator
+        # (attributes 0xF010.. of the cluster 0x0007: cmd, group, scene of single, double, triple, hold).
+        # A gesture sent to a group needs no binding; group 0 means the bindings of the endpoint.
+        gestures:
+          single: {send: toggle, group: 0x0101}
+          double: {send: toggle, group: 0x0102}
+          hold:   {send: brighter, group: 0x0101}
