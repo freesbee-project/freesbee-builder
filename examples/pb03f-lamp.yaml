@@ -1,6 +1,6 @@
 # A lamp with a button on the Ai-Thinker PB-03F-Kit (PHY6252): the red LED of the RGB is the lamp, the user
 # button toggles it, a hold of 5 s joins and resets. The green LED shows the network. Pads: red P7, green P11,
-# blue P18, cool white P34, warm white P0, user button P15 (UART0 P9/P10 is the CH340, SWD P2/P3).
+# blue P18, cool white P34, warm white P0, user button P15, active high (UART0 P9/P10 is the CH340, SWD P2/P3).
 zigbee:
   name: pb03f-lamp
   manufacturer: freesbee
@@ -11,7 +11,7 @@ zigbee:
 
 pins:
   lamp: P7
-  button: {pin: P15, pull: up, inverted: true}
+  button: {pin: P15, pull: down}    # active high: the button joins the pad to 3.3 V; the board has no pull-down, the chip's holds it low
   led: P11
 
 button: button

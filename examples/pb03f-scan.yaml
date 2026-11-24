@@ -1,0 +1,28 @@
+# Diagnostics of the PB-03F-Kit: which pad is the user button? The plugin prints the level of every free pad on the
+# console (UART0, 115200) when it changes. Not a product: a lamp on the red LED to keep a network, and the scan.
+zigbee:
+  name: pb03f-scan
+  manufacturer: freesbee
+  model: PB03F-SCAN
+  chip: phy6252
+  role: router
+  debug: true
+  ota_image_type: 0x5A61
+
+pins:
+  lamp: P7
+  led: P11
+
+status_led: led
+
+components:
+  - {id: lamp1, type: relay, pin: lamp}
+
+plugins: [plugins/pb03f_scan.c]
+
+endpoints:
+  - id: 1
+    device: on_off_output
+    clusters:
+      groups:
+      on_off: {source: lamp1, startup: previous}
