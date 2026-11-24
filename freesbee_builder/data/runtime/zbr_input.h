@@ -31,6 +31,7 @@ struct zbr_input {
 	struct k_work_delayable hold_work;
 	struct k_work_delayable release_work;
 	int8_t state;               /* -1 until the first read */
+	bool polled;                /* no interrupt (asked for, or the controller refused it): the level is read every debounce interval */
 };
 
 void zbr_input_init(struct zbr_input *in, size_t n);

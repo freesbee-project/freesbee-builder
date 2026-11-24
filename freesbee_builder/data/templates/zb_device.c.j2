@@ -590,6 +590,9 @@ static struct zbr_input inputs[] = {
 	{
 		.spec = GPIO_DT_SPEC_GET(DT_NODELABEL({{ c.label }}), gpios),
 		.debounce_ms = {{ c.debounce }},
+{% if c.poll %}
+		.polled = true,
+{% endif %}
 		.release_ms = {{ c.release }},
 		.wake = {{ 'true' if c.wake else 'false' }},
 		.cb = {{ c.id }}_changed,

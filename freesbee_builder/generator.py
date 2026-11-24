@@ -173,7 +173,7 @@ def _kind_binary_input(ctx: Ctx, c, spec, bus_label):
         "id": ident(c.id), "kind": "binary_input", "label": label, "debounce": deb, "release": release,
         "wake": bool(c.model_extra.get("wake", ctx.pin_wake)), "chans": {"active": None}, "includes": [],
         "users": [],   # (callback statements), filled by the clusters that use it
-        "initial": 2, "service": False,
+        "initial": 2, "service": False, "poll": bool(c.model_extra.get("poll", False)),
     }
 
 

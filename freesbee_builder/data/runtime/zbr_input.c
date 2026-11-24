@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
+#include <zephyr/logging/log.h>
+
 #include "zbr_input.h"
 #include "zb_gen.h"
 
@@ -9,6 +11,8 @@
 
 #include "zb_common.h"
 #include "zbapi/zb_api.h"
+
+LOG_MODULE_REGISTER(zbr_input, LOG_LEVEL_INF);
 
 /* How long after an input event a sleepy device stays up: the report goes out, the
  * coordinator's answer (enroll response, a command) arrives in the fast poll window. */
@@ -105,8 +109,18 @@ static void input_debounced(struct k_work *work)
 		CONTAINER_OF(k_work_delayable_from_work(work), struct zbr_input, work);
 	int level = gpio_pin_get_dt(&in->spec);
 
+	if (in->polled) {
+		/* no interrupt: look again after the next interval, awake (a sleepy device cannot wait for a pin it is not told of) */
+		zbr_stay_awake(in->debounce_ms + AFTER_EVENT_MS);
+		(void)k_work_reschedule(&in->work, K_MSEC(in->debounce_ms));
+	}
 	if (level < 0) {
 		return;
+	}
+	if (level > 0 && !in->polled) {
+		/* Pressed: keep reading until the release. An edge the controller did not report must not leave the
+		 * input pressed, with the hold running on to the 5 s of the service reset. */
+		(void)k_work_reschedule(&in->work, K_MSEC(in->debounce_ms));
 	}
 	if (level > 0) {
 		/* pressed again inside the release delay: the same activation goes on */
@@ -156,7 +170,16 @@ void zbr_input_init(struct zbr_input *in, size_t n)
 		(void)gpio_pin_configure_dt(&in->spec, GPIO_INPUT);
 		gpio_init_callback(&in->gcb, input_isr, BIT(in->spec.pin));
 		(void)gpio_add_callback(in->spec.port, &in->gcb);
-		(void)gpio_pin_interrupt_configure_dt(&in->spec, GPIO_INT_EDGE_BOTH);
+		if (!in->polled) {
+			int ret = gpio_pin_interrupt_configure_dt(&in->spec, GPIO_INT_EDGE_BOTH);
+
+			if (ret != 0) {
+				/* Say so, not a button that never answers: the pin is polled instead */
+				LOG_ERR("input %s pin %u: no interrupt on both edges (%d), polling it",
+					in->spec.port->name, (unsigned int)in->spec.pin, ret);
+				in->polled = true;
+			}
+		}
 		if (in->wake) {
 			zbr_chip_wake_arm(&in->spec);
 		}
