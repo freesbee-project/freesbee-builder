@@ -613,10 +613,12 @@ def test_phy6252(tmp_path):
     ov = (tmp_path / "pb_03f.overlay").read_text()
     assert "&gpio0 2 " in ov and "&gpio0 7 " in ov                    # P2 is index 2, P11 is index 7
     info = json.loads((tmp_path / "build_info.json").read_text())
-    assert info["build"]["driver"] == "sysbuild" and info["build"]["loader_image"] == "zephyr.phy6252.bin"
-    assert "SB_CONFIG_MCUBOOT_MODE_SINGLE_APP=y" in info["build"]["sb_config"]
-    assert info["toolchain"] == "gnuarmemb" and not info["ota"]        # one slot: no OTA file
-    assert "slot0_partition: partition@10000" in ov and "DT_SIZE" not in ov
+    assert info["build"]["driver"] == "sysbuild" and info["build"]["loader_image"] == "zephyr.phy62x2.bin"
+    assert "SB_CONFIG_MCUBOOT_MODE_SWAP_USING_MOVE=y" in info["build"]["sb_config"]
+    assert "SB_CONFIG_BOOT_SIGNATURE_TYPE_NONE=y" in info["build"]["sb_config"]   # the loader has 0x7F00 bytes
+    assert info["toolchain"] == "gnuarmemb" and info["ota"]            # two slots: an OTA file
+    assert info["flash"]["slot_offset"] == 0x18000 and info["flash"]["slot_size"] == 0x32000
+    assert "partition@" not in ov and "zephyr,flash = &flash_memory" in ov   # the flash map is the board's
 
 
 def test_phy6252_pins():
@@ -1227,3 +1229,17 @@ def test_clicks_fixed_gestures_are_constants(tmp_path):
 def test_clicks_errors(tmp_path, patch, msg):
     with pytest.raises(ConfigError, match=msg):
         _remote(tmp_path, **patch)
+
+
+def test_input_poll_option(tmp_path):
+    d = yaml.safe_load((EX / "pb03f-lamp.yaml").read_text())
+    d["components"].insert(0, {"id": "key", "type": "binary_input", "pin": "button", "poll": True})
+    d["components"][1]["toggle_input"] = "key"
+    del d["components"][1]["toggle_on_button"]
+    render(Config.model_validate(d), tmp_path)
+    assert ".polled = true," in (tmp_path / "zb_device.c").read_text()
+
+
+def test_pb03f_lamp_button_is_active_high_with_the_chips_pull_down(tmp_path):
+    render(load(str(EX / "pb03f-lamp.yaml")), tmp_path)
+    assert "GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN" in (tmp_path / "pb_03f.overlay").read_text()

@@ -94,6 +94,16 @@ triple 2, hold 3). The lamps are put in the groups at the coordinator, and which
 changes without a new firmware. A single click goes out at once when double and triple do nothing, else after
 the window. One endpoint holds all the gestures of a button, so 8 buttons take 8 endpoints.
 
+## Inputs without an interrupt: `poll`, and a pin that floats
+
+`binary_input` is edge driven. If the GPIO controller refuses the both-edge interrupt the firmware says so on the
+console (an error in `zbr_input`) and reads the pin every `debounce` instead, awake; `poll: true` asks for that. While an
+input is pressed its level is read again every `debounce` until it is released, so an edge the controller missed cannot
+leave it pressed (a pressed input that is held for the service `hold` leaves the network). A button that joins the
+pad to the supply needs the pull of the chip against it: `pins: {button: {pin: P15, pull: down}}`, else the pad floats,
+picks up the mains and stays high after a release (`examples/pb03f-lamp.yaml`; `examples/pb03f-scan.yaml` prints the
+level of every free pad on the console to find a button).
+
 ## C plugins: components, events and timers
 
 A project with `plugins:` gets, in the generated `zb_user.h` (from the component ids of the YAML; everything runs on
