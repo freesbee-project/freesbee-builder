@@ -1,8 +1,19 @@
-# freesbee-builder
+# Freesbee Builder
 
 ESPHome-like builder: a YAML description of a Zigbee device → a Zephyr project → signed
 MCUboot image, OTA file (`.zigbee`) and a full flash image. Chip, pins and role are data;
 the device code is generated from a cluster catalog plus a small C runtime.
+
+**Supported chips** (the `zigbee.chip:` value in brackets; the details are in [Chips](#chips)):
+
+- Telink TLSR8258 (`tlsr8258`), TC32 core
+- Nordic nRF52840 (`nrf52840`, and `nrf52840_nicenano` for the nice!nano / Pro Micro board)
+- Espressif ESP32-H2 (`esp32h2`) and ESP32-C6 (`esp32c6`)
+- STMicroelectronics STM32WB55 (`stm32wb55`)
+- Bouffalo Lab BL702 (`bl702`)
+- Phyplus PHY6252 (`phy6252`), the Ai-Thinker PB-03F
+
+Install and run:
 
     python -m venv .venv && .venv/bin/pip install -e '.[dev]'
     freesbee-builder validate examples/temp-humidity-sht30.yaml
