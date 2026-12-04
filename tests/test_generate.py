@@ -447,10 +447,11 @@ def test_button_is_a_service_input(tmp_path):
     c = (tmp_path / "zb_device.c").read_text()
     assert ".on_hold = zbr_service_hold" in c and ".hold_ms = 5000" in c
     # one search window of 60 s, not open at boot
-    g = (tmp_path / "zb_gen.h").read_text()
-    assert "ZBR_SEARCH_MS 60000U" in g and "ZBR_SEARCH_ON_BOOT" not in g
+    k = (tmp_path / "prj.conf").read_text().split()
+    assert "CONFIG_ZIGBEE_SEARCH_WINDOW=y" in k and "CONFIG_ZIGBEE_SEARCH_WINDOW_MS=60000" in k
+    assert "CONFIG_ZIGBEE_SEARCH_AT_BOOT=n" in k
     # ... but when the power is applied to a device with no network
-    assert "ZBR_SEARCH_ON_POWER_ON 1" in g
+    assert "CONFIG_ZIGBEE_SEARCH_AT_POWER_ON=y" in k
     # the button no longer is sw0: the board's own sw0 must not start a factory reset
     assert "app_buttons_init" not in c and "sw0" not in (tmp_path / "tlsr8258_generic.overlay").read_text()
 
@@ -461,8 +462,7 @@ def test_button_and_service_merge(tmp_path):
     d["button"] = "pb"
     d["service"].update(inputs=["k2"], hold="3s", search_time="2min")
     assert holds(tmp_path, d) == ["k2", "svc_button"]
-    g = (tmp_path / "zb_gen.h").read_text()
-    assert "ZBR_SEARCH_MS 120000U" in g
+    assert "CONFIG_ZIGBEE_SEARCH_WINDOW_MS=120000" in (tmp_path / "prj.conf").read_text().split()
     assert ".hold_ms = 3000" in (tmp_path / "zb_device.c").read_text()
 
 
@@ -470,8 +470,8 @@ def test_no_service_input_searches_at_boot(tmp_path):
     d = wall()
     del d["service"]
     render(Config.model_validate(d), tmp_path, EX)
-    g = (tmp_path / "zb_gen.h").read_text()
-    assert "ZBR_SEARCH_ON_BOOT 1" in g and "ZBR_SEARCH_MS 0U" in g
+    k = (tmp_path / "prj.conf").read_text().split()
+    assert "CONFIG_ZIGBEE_SEARCH_AT_BOOT=y" in k and "CONFIG_ZIGBEE_SEARCH_WINDOW_MS=0" in k
     assert ".on_hold" not in (tmp_path / "zb_device.c").read_text()
 
 
@@ -523,13 +523,13 @@ def test_search_on_power_on_can_be_turned_off(tmp_path):
     d = wall()
     d["service"]["search_on_power_on"] = False
     render(Config.model_validate(d), tmp_path, EX)
-    g = (tmp_path / "zb_gen.h").read_text()
-    assert "ZBR_SEARCH_ON_POWER_ON" not in g and "ZBR_SEARCH_ON_BOOT" not in g
+    k = (tmp_path / "prj.conf").read_text().split()
+    assert "CONFIG_ZIGBEE_SEARCH_AT_POWER_ON=n" in k and "CONFIG_ZIGBEE_SEARCH_AT_BOOT=n" in k
     # no service input: it searches from boot anyway, the power-on rule is not needed
     del d["service"]
     render(Config.model_validate(d), tmp_path, EX)
-    g = (tmp_path / "zb_gen.h").read_text()
-    assert "ZBR_SEARCH_ON_BOOT" in g and "ZBR_SEARCH_ON_POWER_ON" not in g
+    k = (tmp_path / "prj.conf").read_text().split()
+    assert "CONFIG_ZIGBEE_SEARCH_AT_BOOT=y" in k and "CONFIG_ZIGBEE_SEARCH_AT_POWER_ON=n" in k
 
 
 def meter_overlay(tmp_path, **extra):

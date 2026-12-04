@@ -3,7 +3,7 @@
  * The service action of the buttons marked as service inputs: held for the configured time,
  *   in the network     leave it, erase the network (and with it everything in NV), then search;
  *   out of the network search (no erase).
- * The search runs in the window of app_bdb.c, ZBR_SEARCH_MS long, and stops when the device joins.
+ * The search runs in the window of the zephyr-zigbee module (zb_search.h), CONFIG_ZIGBEE_SEARCH_WINDOW_MS long, and stops when the device joins.
  */
 #pragma once
 

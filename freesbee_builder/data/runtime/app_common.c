@@ -21,6 +21,7 @@
 #define APP_BUTTON_WAKE 1
 #endif
 #include <zephyr/zigbee/zb_bootstrap.h>
+#include <zephyr/zigbee/zb_search.h>
 
 #include "zbapi/zb_api.h"
 #include "zcl/general/zcl_basic.h"
@@ -99,7 +100,7 @@ static void led_apply(void)
 
 	if (identify_active) {
 		on = identify_blink_on;
-	} else if (!zb_isDeviceJoinedNwk() && zbr_search_active()) {
+	} else if (!zb_isDeviceJoinedNwk() && zb_search_active()) {
 		on = search_blink_on;
 	} else {
 		on = led_user_on;
@@ -127,7 +128,7 @@ static int led_tick(void *arg)
 	ARG_UNUSED(arg);
 
 	/* blinks only while the search window is open: a closed window and a network both end it */
-	if (zb_isDeviceJoinedNwk() || !zbr_search_active()) {
+	if (zb_isDeviceJoinedNwk() || !zb_search_active()) {
 		search_blink_on = false;
 		led_timer = NULL;
 		led_apply();

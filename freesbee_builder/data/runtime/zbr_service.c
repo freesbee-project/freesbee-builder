@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include <zephyr/kernel.h>
+#include <zephyr/zigbee/zb_search.h>
 
 #include "zbr_service.h"
 #include "app_bdb.h"
@@ -40,7 +41,7 @@ static void leave_now(void)
 void zbr_service_hold(void)
 {
 	/* The window first: the leave below ends in app_bdb_network_left(), which searches in a window */
-	zbr_search_start(ZBR_SEARCH_MS);
+	zb_search_start(ZB_SEARCH_WINDOW_MS);
 
 	if (zb_isDeviceJoinedNwk()) {
 		leave_now();
@@ -50,4 +51,16 @@ void zbr_service_hold(void)
 /* Overridden by the generated code, which knows what to reset */
 __weak void zbr_network_left(void)
 {
+}
+
+/* The search window of the module: the LED blinks while it is open */
+void zb_search_hook_opened(void)
+{
+	app_led_search_start();
+}
+
+/* A search at power-on only after the power was applied, not after a wake from sleep */
+bool zb_search_hook_cold_boot(void)
+{
+	return zbr_chip_cold_boot();
 }

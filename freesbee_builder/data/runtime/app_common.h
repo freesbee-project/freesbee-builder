@@ -52,7 +52,7 @@ void app_endpoint_add(uint8_t endpoint, af_simple_descriptor_t *desc,
 /* The device left its network and the NV was erased (service button, or the coordinator's Leave) */
 void zbr_network_left(void);
 
-/* Blink the LED while the search window is open (zbr_search_start() calls this). */
+/* Blink the LED while the search window is open (zb_search_hook_opened() calls this). */
 void app_led_search_start(void);
 
 /*

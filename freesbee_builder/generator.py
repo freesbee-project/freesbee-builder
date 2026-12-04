@@ -1243,6 +1243,10 @@ def render(cfg: Config, out: Path, base: Path | None = None) -> dict:
     if chip.d.get("build", {}).get("driver") == "sysbuild":
         kconfig += [f'CONFIG_MCUBOOT_IMGTOOL_SIGN_VERSION="{z.version}"']
     kconfig += chip.d.get("kconfig_all", [])
+    # the search window of the zephyr-zigbee module: a device out of the network looks for one only in it
+    kconfig += ["CONFIG_ZIGBEE_SEARCH_WINDOW=y", f"CONFIG_ZIGBEE_SEARCH_WINDOW_MS={r['service']['search_ms']}",
+                f"CONFIG_ZIGBEE_SEARCH_AT_BOOT={'y' if r['service']['on_boot'] else 'n'}",
+                f"CONFIG_ZIGBEE_SEARCH_AT_POWER_ON={'y' if r['service']['on_power_on'] else 'n'}"]
     if z.role == "end_device":
         kconfig += [f"CONFIG_ZIGBEE_ED_POLL_INTERVAL_MS={r['poll_interval'] * 1000}"]
         if r["sleepy"]:
