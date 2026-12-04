@@ -6,8 +6,8 @@ toolchain: gnuarmemb
 build:
   driver: sysbuild
   sb_config: [SB_CONFIG_MCUBOOT_MODE_OVERWRITE_ONLY=y]
-  app_modules: [samples/zigbee/zigbee_shell/mcuboot/wbfix]
-  mcuboot_modules: [samples/zigbee/zigbee_shell/mcuboot/wbfix]
+  app_modules: [samples/zigbee_shell/mcuboot/wbfix]
+  mcuboot_modules: [samples/zigbee_shell/mcuboot/wbfix]
 roles: [end_device]
 # STM32WB55 Standby wakes on the RTC and resets the M4. The backup-register driver retains the
 # Zigbee frame counter. Standby has no GPIO wake source.

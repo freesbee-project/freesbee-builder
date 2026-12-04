@@ -54,6 +54,15 @@ def _env(env_file: Path | None, toolchain: str = "tc32_llvm") -> dict:
     return env
 
 
+def _find(env: dict, rel: str) -> Path:
+    """A file of Zephyr or of one of its extra modules (the Zigbee stack, the drivers): the first that has it."""
+    roots = [env["ZEPHYR_BASE"], *[m for m in env.get("ZEPHYR_EXTRA_MODULES", "").split(";") if m]]
+    for root in roots:
+        if (Path(root) / rel).exists():
+            return Path(root) / rel
+    raise ConfigError(f"{rel} is in none of: {', '.join(roots)}")
+
+
 def build(project: Path, out: Path, env_file: Path | None) -> list[Path]:
     info = json.loads((project / "build_info.json").read_text())
     env = _env(env_file, info["toolchain"])
@@ -117,8 +126,7 @@ def _build_sysbuild(project: Path, out: Path, info: dict, env: dict, west: str) 
     env["ZEPHYR_TOOLCHAIN_VARIANT"] = _variant(info, env)
     build = out / info["name"]
     def modules(paths: list[str]) -> str:
-        return ";".join(str(Path(p) if Path(p).is_absolute() else Path(env["ZEPHYR_BASE"]) / p)
-                         for p in paths)
+        return ";".join(str(Path(p) if Path(p).is_absolute() else _find(env, p)) for p in paths)
 
     app_modules = [env["ZEPHYR_EXTRA_MODULES"],
                    modules(info["build"].get("app_modules", []))]
@@ -145,7 +153,7 @@ def _package(info: dict, app: Path, loader_bin: Path, signed: Path, env: dict) -
     """OTA file and full image from an image that is already signed."""
     fl = info["flash"]
     python = env.get("PYTHON") or sys.executable
-    ota_pack = Path(env["ZEPHYR_BASE"]) / "scripts/zigbee_ota_pack.py"
+    ota_pack = _find(env, "scripts/zigbee_ota_pack.py")
     stem = app.parent / f"{info['name']}-{info['version']}"
     ota, full, sig = Path(f"{stem}.zigbee"), Path(f"{stem}-full.bin"), Path(f"{stem}-signed.bin")
     sig.write_bytes(signed.read_bytes())
@@ -188,7 +196,7 @@ def package(project: Path, app: Path, loader_bin: Path, env: dict) -> list[Path]
     fl = info["flash"]
     python = env.get("PYTHON") or sys.executable
     imgtool = Path(env["MCUBOOT_DIR"]) / "scripts/imgtool.py"
-    ota_pack = Path(env["ZEPHYR_BASE"]) / "scripts/zigbee_ota_pack.py"
+    ota_pack = _find(env, "scripts/zigbee_ota_pack.py")
     version = info["version"]
     oi = dict(l.split("=", 1) for l in (app / "ota_info.txt").read_text().split() if "=" in l)
     manufacturer = _kconfig((app / "zephyr/.config").read_text(), "CONFIG_ZIGBEE_MANUFACTURER_CODE")

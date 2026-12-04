@@ -130,7 +130,7 @@ with `examples/plugins/auto_open.c`: on a call it mutes the speaker and opens th
 
 ## Docker
 
-The image has everything the builds need (the Zephyr fork and its modules, MCUboot, the TC32 LLVM from the fork's
+The image has everything the builds need (Zephyr, the Zigbee stack and the drivers as modules, MCUboot, the TC32 LLVM from the fork's
 binary release, the Zephyr SDK toolchains for ARM and RISC-V, the drivers, this builder); nothing is compiled while it
 is built. The revisions are in `docker/pins.env`.
 

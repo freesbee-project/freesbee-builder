@@ -16,21 +16,22 @@
 # build date as Date Code (YYYYMMDD).
 
 set(ZB_COMMON_DIR ${CMAKE_CURRENT_LIST_DIR})
-set(ZB_SAMPLES_DIR ${ZEPHYR_BASE}/samples/zigbee)
+# the Zigbee stack is a Zephyr module of its own: ZEPHYR_ZIGBEE_MODULE_DIR
+set(ZB_SAMPLES_DIR ${ZEPHYR_ZIGBEE_MODULE_DIR}/samples)
 
 target_sources(app PRIVATE
   ${ZB_COMMON_DIR}/app_common.c
   ${ZB_COMMON_DIR}/app_reporting.c
-  # commissioning and rejoin policy: the fork's, with the search window (app_bdb.c here)
+  # commissioning and rejoin policy: the module's, with the search window (app_bdb.c here)
   ${ZB_COMMON_DIR}/app_bdb.c
 )
 target_include_directories(app PRIVATE
   ${ZB_COMMON_DIR}
   ${ZB_SAMPLES_DIR}/zigbee_shell/src
-  ${ZEPHYR_BASE}/subsys/zigbee
-  ${ZEPHYR_BASE}/subsys/zigbee/include
-  ${ZEPHYR_BASE}/subsys/zigbee/common/includes
-  ${ZEPHYR_BASE}/subsys/zigbee/platform/zephyr
+  ${ZEPHYR_ZIGBEE_MODULE_DIR}
+  ${ZEPHYR_ZIGBEE_MODULE_DIR}/include
+  ${ZEPHYR_ZIGBEE_MODULE_DIR}/common/includes
+  ${ZEPHYR_ZIGBEE_MODULE_DIR}/platform/zephyr
 )
 
 # ---- versions

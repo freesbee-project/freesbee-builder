@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 #
-# freesbee-builder with everything it builds with: the Zephyr fork and its modules, MCUboot, the TC32 LLVM
+# freesbee-builder with everything it builds with: Zephyr with the Zigbee stack and the drivers as modules, MCUboot, the TC32 LLVM
 # (a binary release), the Zephyr SDK toolchains for ARM and RISC-V. Nothing is compiled here. Build it with docker/build.sh (it passes the pins).
 #
 #   docker run --rm -v "$PWD":/work freesbee-builder build device.yaml -o out
@@ -31,13 +31,15 @@ RUN /opt/tc32-llvm/bin/clang --version; \
 FROM ${UBUNTU} AS final
 ARG ZEPHYR_REPO
 ARG ZEPHYR_REV
+ARG ZIGBEE_REPO
+ARG ZIGBEE_REV
 ARG IOT_DRIVERS_REPO
 ARG IOT_DRIVERS_REV
 ARG MCUBOOT_REPO
 ARG MCUBOOT_REV
 ARG ZEPHYR_SDK_VERSION
 ARG WEST_PROJECTS
-RUN test -n "$MCUBOOT_REV" &&  test -n "$ZEPHYR_REV" && test -n "$IOT_DRIVERS_REV" && test -n "$WEST_PROJECTS" \
+RUN test -n "$MCUBOOT_REV" &&  test -n "$ZEPHYR_REV" && test -n "$ZIGBEE_REV" && test -n "$IOT_DRIVERS_REV" && test -n "$WEST_PROJECTS" \
     || { echo "pass the pins: use docker/build.sh" >&2; exit 1; }
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -56,7 +58,7 @@ RUN set -eux; arch="$(uname -m)"; \
 RUN python3 -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir -U pip wheel west esptool
 ENV PATH=/opt/venv/bin:$PATH
 
-# The workspace: the fork at its revision, then only the modules these chips use, at the manifest's revisions
+# The workspace: Zephyr at its revision, then only the modules these chips use, at the manifest's revisions
 RUN set -eux; mkdir /opt/ws && cd /opt/ws; \
     git init -q zephyr && cd zephyr && git remote add origin "$ZEPHYR_REPO" \
     && git fetch -q --depth 1 origin "$ZEPHYR_REV" && git checkout -q FETCH_HEAD && cd ..; \
@@ -69,6 +71,10 @@ RUN cd /opt/ws/bootloader/mcuboot && git fetch -q --depth 1 "$MCUBOOT_REPO" "$MC
 RUN pip install --no-cache-dir -r /opt/ws/zephyr/scripts/requirements-base.txt \
     && pip install --no-cache-dir -r /opt/ws/bootloader/mcuboot/scripts/requirements.txt
 RUN cd /opt/ws && west blobs fetch hal_espressif hal_bouffalolab
+
+# The Zigbee stack: a Zephyr module the builds add on their own
+RUN git init -q /opt/ws/zephyr-zigbee && cd /opt/ws/zephyr-zigbee && git remote add origin "$ZIGBEE_REPO" \
+    && git fetch -q --depth 1 origin "$ZIGBEE_REV" && git checkout -q FETCH_HEAD
 
 # Drivers of the devices (energy meters, displays ...): a Zephyr module the builds add on their own
 RUN git init -q /opt/ws/zephyr-iot-drivers && cd /opt/ws/zephyr-iot-drivers && git remote add origin "$IOT_DRIVERS_REPO" \
@@ -86,7 +92,7 @@ COPY docker/entrypoint.sh /entrypoint.sh
 
 # What freesbee-builder reads (see README, "Chips")
 ENV ZEPHYR_BASE=/opt/ws/zephyr \
-    ZEPHYR_EXTRA_MODULES=/opt/ws/zephyr-iot-drivers \
+    ZEPHYR_EXTRA_MODULES="/opt/ws/zephyr-zigbee;/opt/ws/zephyr-iot-drivers" \
     MCUBOOT_DIR=/opt/ws/bootloader/mcuboot \
     LLVM_TOOLCHAIN_PATH=/opt/tc32-llvm \
     ZEPHYR_SDK_INSTALL_DIR=/opt/zephyr-sdk \

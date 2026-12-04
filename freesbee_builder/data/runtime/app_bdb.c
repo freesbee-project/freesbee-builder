@@ -5,7 +5,7 @@
 /*
  * app_bdb.c — Commissioning / rejoin / poll-rate / leave policy.
  *
- * Copied from samples/zigbee/zigbee_shell of the Zephyr fork and changed in one respect: the search
+ * Copied from samples/zigbee_shell of the zephyr-zigbee module and changed in one respect: the search
  * for a network does not start by itself. It runs in a search window, opened by zbr_search_start()
  * (the service button, see zbr_service.c) and closed after its time, or when the device joins. The
  * device out of the network and with no open window does nothing: a battery device can sleep.
