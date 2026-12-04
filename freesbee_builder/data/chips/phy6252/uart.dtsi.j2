@@ -1,23 +1,25 @@
 /*
- * UART1 of the SoC is a ns16550 block at 0x40009000 the board file does not have. Its pins (P2 TX, P3 RX) are
- * set by the SoC code of the fork when UART1 is zephyr,console; the console itself is off (CONFIG_UART_CONSOLE=n),
- * so the choice only moves the pins away from P9/P10, which the boot ROM loader listens on. The interrupt is
- * UART1_IRQn of the vendor SDK (bus_dev.h: 17; UART0 is 11).
+ * UART1 of the SoC is a ns16550 block of the SoC description; its pads come from the pinctrl state of the
+ * application, any pad that is not reserved. The console of the board is UART0 (P9, P10), so UART1 is free
+ * for a component with debug on and off alike.
  */
-/ {
-	chosen {
-		zephyr,console = &{{ node }};
+#include <zephyr/dt-bindings/pinctrl/phy62x2-pinctrl.h>
+
+&pinctrl {
+	{{ node }}_zbr_tx: {{ node }}_zbr_tx {
+		pinmux = <PHY62X2_PINMUX({{ tx_pin.num }}, PHY62X2_FMUX_UART{{ node[-1] }}_TX)>;
+		bias-pull-up;
+	};
+
+	{{ node }}_zbr_rx: {{ node }}_zbr_rx {
+		pinmux = <PHY62X2_PINMUX({{ rx_pin.num }}, PHY62X2_FMUX_UART{{ node[-1] }}_RX)>;
+		bias-pull-up;
 	};
 };
 
-&{/soc} {
-	{{ node }}: serial@40009000 {
-		compatible = "ns16550";
-		reg = <0x40009000 0x100>;
-		interrupts = <17 0>;
-		clock-frequency = <DT_FREQ_M(16)>;
-		current-speed = <{{ baud }}>;
-		reg-shift = <2>;
-		status = "okay";
-	};
+&{{ node }} {
+	status = "okay";
+	current-speed = <{{ baud }}>;
+	pinctrl-0 = <&{{ node }}_zbr_tx &{{ node }}_zbr_rx>;
+	pinctrl-names = "default";
 };

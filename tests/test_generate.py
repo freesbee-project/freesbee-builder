@@ -1129,10 +1129,15 @@ def test_uart_sensor_on_phy6252(tmp_path):
     d["pins"] = {"s8_tx": "P2", "s8_rx": "P3"}
     render(Config.model_validate(d), tmp_path, EX)
     ov = next(tmp_path.glob("*.overlay")).read_text()
-    assert "zephyr,console = &uart1" in ov and "serial@40009000" in ov and "interrupts = <17 0>" in ov and 'compatible = "senseair,s8"' in ov
-    d["zigbee"]["debug"] = True
-    with pytest.raises(ConfigError, match="debug console"):
-        render(Config.model_validate(d), tmp_path / "b", EX)
+    # hardware indices: P2 is 2, P3 is 3; the pads come from pinctrl, the node is the one of the SoC
+    assert "PHY62X2_PINMUX(2, PHY62X2_FMUX_UART1_TX)" in ov and "PHY62X2_PINMUX(3, PHY62X2_FMUX_UART1_RX)" in ov
+    assert "&uart1 {" in ov and "serial@40009000" not in ov and "zephyr,console" not in ov
+    assert 'compatible = "senseair,s8"' in ov
+    d["pins"] = {"s8_tx": "P11", "s8_rx": "P14"}      # any pads, hardware indices 7 and 8
+    d["zigbee"]["debug"] = True                       # the console is UART0: UART1 stays free
+    render(Config.model_validate(d), tmp_path / "b", EX)
+    ov = next((tmp_path / "b").glob("*.overlay")).read_text()
+    assert "PHY62X2_PINMUX(7, PHY62X2_FMUX_UART1_TX)" in ov and "PHY62X2_PINMUX(8, PHY62X2_FMUX_UART1_RX)" in ov
 
 
 def test_one_wire_sensors(tmp_path):
