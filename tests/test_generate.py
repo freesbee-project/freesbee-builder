@@ -13,6 +13,11 @@ from freesbee_builder.generator import render, resolve
 EX = Path(__file__).parent.parent / "examples"
 
 
+def app_overlay(out):
+    """The overlay of the application; a chip may write loader.overlay next to it."""
+    return next(p for p in sorted(out.glob("*.overlay")) if p.name != "loader.overlay")
+
+
 def cfg(**patch):
     d = yaml.safe_load((EX / "temp-humidity-sht30.yaml").read_text())
     for k, v in patch.items():
@@ -324,7 +329,7 @@ def test_esp32_sleepy_end_device(chip, tmp_path):
     assert resolve(Config.model_validate(d))["sleepy"]
     render(Config.model_validate(d), tmp_path, EX)
     assert "end_device.conf" in (tmp_path / "CMakeLists.txt").read_text()
-    overlay = next(tmp_path.glob("*.overlay")).read_text()
+    overlay = app_overlay(tmp_path).read_text()
     assert "&deep_sleep" in overlay and "wakeup-source;" in overlay
     assert "zigbee,retained-mem" in overlay
     conf = (tmp_path / "prj.conf").read_text()
@@ -1071,7 +1076,7 @@ def test_uart_sensor_on_nrf52840(tmp_path):
     d["zigbee"]["chip"] = "nrf52840"
     d["pins"] = {"s8_tx": "P0.06", "s8_rx": "P0.08"}
     render(Config.model_validate(d), tmp_path / "a", EX)
-    ov = next((tmp_path / "a").glob("*.overlay")).read_text()
+    ov = app_overlay(tmp_path / "a").read_text()
     assert "NRF_PSEL(UART_TX, 0, 6)" in ov and "&uart0 {" in ov and 'compatible = "senseair,s8"' in ov
     assert "CONFIG_UART_CONSOLE=n" in (tmp_path / "a" / "prj.conf").read_text()
     d["zigbee"]["debug"] = True
@@ -1080,7 +1085,7 @@ def test_uart_sensor_on_nrf52840(tmp_path):
         render(Config.model_validate(d), tmp_path / "b", EX)
     del d["components"][0]["uart"]["port"]              # a debug build picks the other UART
     render(Config.model_validate(d), tmp_path / "c", EX)
-    assert "&uart1 {" in next((tmp_path / "c").glob("*.overlay")).read_text()
+    assert "&uart1 {" in app_overlay(tmp_path / "c").read_text()
 
 
 @pytest.mark.parametrize("chip", ["esp32c6", "esp32h2"])
@@ -1090,7 +1095,7 @@ def test_uart_sensor_on_esp32(chip, tmp_path):
     d["pins"] = {"s8_tx": "GPIO4", "s8_rx": "GPIO5"}
     d["components"][0]["uart"]["port"] = "uart1"
     render(Config.model_validate(d), tmp_path, EX)
-    ov = next(tmp_path.glob("*.overlay")).read_text()
+    ov = app_overlay(tmp_path).read_text()
     assert "UART1_TX_GPIO4" in ov and "UART1_RX_GPIO5" in ov
 
 
@@ -1100,11 +1105,11 @@ def test_uart_sensor_on_stm32wb55(tmp_path):
     d["pins"] = {"s8_tx": "PB11", "s8_rx": "PB10"}
     d["components"][0]["uart"]["port"] = "lpuart1"
     render(Config.model_validate(d), tmp_path, EX)
-    ov = next(tmp_path.glob("*.overlay")).read_text()
+    ov = app_overlay(tmp_path).read_text()
     assert "&lpuart1_tx_pb11 &lpuart1_rx_pb10" in ov
     d["components"][0]["uart"].pop("port")      # no port: usart1 does not take PB11, lpuart1 does
     render(Config.model_validate(d), tmp_path / "b", EX)
-    assert "&lpuart1_tx_pb11" in next((tmp_path / "b").glob("*.overlay")).read_text()
+    assert "&lpuart1_tx_pb11" in app_overlay(tmp_path / "b").read_text()
     d["pins"]["s8_tx"] = "PB12"
     with pytest.raises(ConfigError, match="cannot be the UART TX"):
         render(Config.model_validate(d), tmp_path / "c", EX)
@@ -1116,7 +1121,7 @@ def test_uart_sensor_on_bl702(tmp_path):
     d["pins"] = {"s8_tx": "GPIO0", "s8_rx": "GPIO1"}
     d["components"][0]["uart"]["port"] = "uart1"
     render(Config.model_validate(d), tmp_path, EX)
-    ov = next(tmp_path.glob("*.overlay")).read_text()
+    ov = app_overlay(tmp_path).read_text()
     assert "GPIO1_UART1_RX" in ov and "GPIO0_UART1_TX" in ov
     d["pins"]["s8_tx"] = "GPIO10"
     with pytest.raises(ConfigError, match="cannot be the UART TX"):
@@ -1128,7 +1133,7 @@ def test_uart_sensor_on_phy6252(tmp_path):
     d["zigbee"]["chip"] = "phy6252"
     d["pins"] = {"s8_tx": "P2", "s8_rx": "P3"}
     render(Config.model_validate(d), tmp_path, EX)
-    ov = next(tmp_path.glob("*.overlay")).read_text()
+    ov = app_overlay(tmp_path).read_text()
     # hardware indices: P2 is 2, P3 is 3; the pads come from pinctrl, the node is the one of the SoC
     assert "PHY62X2_PINMUX(2, PHY62X2_FMUX_UART1_TX)" in ov and "PHY62X2_PINMUX(3, PHY62X2_FMUX_UART1_RX)" in ov
     assert "&uart1 {" in ov and "serial@40009000" not in ov and "zephyr,console" not in ov
@@ -1136,7 +1141,7 @@ def test_uart_sensor_on_phy6252(tmp_path):
     d["pins"] = {"s8_tx": "P11", "s8_rx": "P14"}      # any pads, hardware indices 7 and 8
     d["zigbee"]["debug"] = True                       # the console is UART0: UART1 stays free
     render(Config.model_validate(d), tmp_path / "b", EX)
-    ov = next((tmp_path / "b").glob("*.overlay")).read_text()
+    ov = app_overlay(tmp_path / "b").read_text()
     assert "PHY62X2_PINMUX(7, PHY62X2_FMUX_UART1_TX)" in ov and "PHY62X2_PINMUX(8, PHY62X2_FMUX_UART1_RX)" in ov
 
 
