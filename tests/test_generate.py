@@ -94,7 +94,7 @@ def test_poll_interval_limit():
 
 
 def plug():
-    return yaml.safe_load((EX / "plug-bl0937.yaml").read_text())
+    return yaml.safe_load((EX / "plug-bl0937-b1d2a0_b4b5d3.yaml").read_text())
 
 
 def test_plug_renders(tmp_path):
@@ -268,7 +268,7 @@ def test_light_one_endpoint():
         resolve(Config.model_validate(d))
 
 
-PORTABLE = ["plug-relay", "plug-bl0937", "relay-3ch", "custom-cluster"]
+PORTABLE = ["plug-relay", "plug-bl0937-b1d2a0_b4b5d3", "relay-3ch", "custom-cluster"]
 
 
 @pytest.mark.parametrize("name", PORTABLE)
@@ -533,7 +533,7 @@ def test_search_on_power_on_can_be_turned_off(tmp_path):
 
 
 def meter_overlay(tmp_path, **extra):
-    d = yaml.safe_load((EX / "plug-bl0937.yaml").read_text())
+    d = yaml.safe_load((EX / "plug-bl0937-b1d2a0_b4b5d3.yaml").read_text())
     comp = next(c for c in d["components"] if c["type"] == "bl0937")
     for k in ("voltage_v_per_hz", "current_a_per_hz", "power_w_per_hz"):
         comp.pop(k, None)
@@ -639,7 +639,7 @@ def test_phy6252_stays_awake():
 
 
 def meter_cfg(**clusters):
-    d = yaml.safe_load((EX / "plug-bl0937.yaml").read_text())
+    d = yaml.safe_load((EX / "plug-bl0937-b1d2a0_b4b5d3.yaml").read_text())
     for e in d["endpoints"]:
         for k, v in clusters.items():
             if k in e["clusters"]:

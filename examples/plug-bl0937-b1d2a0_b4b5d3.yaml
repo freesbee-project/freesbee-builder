@@ -1,0 +1,47 @@
+# Smart plug with energy monitoring (router): relay, button toggles it, BL0937 meter.
+# Pin map of the Zbeacon TS011F. For a plug without monitoring drop the energy_meter
+# component and the two measurement clusters (see plug-relay.yaml).
+# Filename code: b1d2a0_b4b5d3 = led PB1, relay PD2, button PA0 / cf PB4,
+# cf1 PB5, sel PD3. The other revision is plug-bl0937-d7d2a5_b6b7c3.yaml.
+zigbee:
+  name: plug-bl0937
+  manufacturer: freesbee
+  model: PLUG-GEN-BL0937
+  chip: tlsr8258
+  role: router
+  ota_image_type: 0x5A10
+
+pins:
+  relay: PD2
+  button: {pin: PA0, pull: up, inverted: true}
+  led: {pin: PB1, inverted: true}
+  cf: PB4
+  cf1: PB5
+  sel: PD3
+
+button: button
+status_led: led
+
+components:
+  - {id: relay1, type: relay, pin: relay, status_led: opposite, toggle_on_button: true}
+  - id: meter
+    type: bl0937
+    cf: cf
+    cf1: cf1
+    sel: sel
+    # Scales of the stock firmware of this plug (its calibration record, 0x74208 of the flash):
+    # 5 V at 39.136364 Hz, 200 mA at 16.161616 Hz, 36 W at 23.532110 Hz of the pulse outputs.
+    # 230 V is 1.8 kHz on CF1.
+    voltage_v_per_hz: 110/861
+    current_a_per_hz: 99/8000
+    power_w_per_hz: 436/285
+    cf_pulses_per_kwh: 3200
+
+endpoints:
+  - id: 1
+    device: smart_plug
+    clusters:
+      groups:
+      on_off: {source: relay1, startup: previous}
+      electrical_measurement: {source: meter}
+      metering: {source: meter}

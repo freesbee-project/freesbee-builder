@@ -1,6 +1,11 @@
 # Smart plug with energy monitoring (router): relay, button toggles it, BL0937 meter.
-# Pin map of the Zbeacon TS011F. For a plug without monitoring drop the energy_meter
-# component and the two measurement clusters (see plug-relay.yaml).
+# Second hardware revision of the plug in plug-bl0937-b1d2a0_b4b5d3.yaml (also
+# BL0937-based). Filename code: d7d2a5_b6b7c3 = led PD7, relay PD2, button PA5 /
+# cf PB6, cf1 PB7, sel PC3. Measured on the board: PD7 low lights the blue LED
+# (PB1 does nothing), PD2 high lights the red LED wired with the relay (the 5 V
+# coil itself does not pull in from programmer 3.3 V), PA5 reads high released
+# and low while pressed. Metering pins traced by continuity from the BL0937
+# chip; fix here if that turns out wrong.
 zigbee:
   name: plug-bl0937
   manufacturer: freesbee
@@ -11,11 +16,11 @@ zigbee:
 
 pins:
   relay: PD2
-  button: {pin: PA0, pull: up, inverted: true}
-  led: {pin: PB1, inverted: true}
-  cf: PB4
-  cf1: PB5
-  sel: PD3
+  button: {pin: PA5, pull: up, inverted: true}
+  led: {pin: PD7, inverted: true}
+  cf: PB6
+  cf1: PB7
+  sel: PC3
 
 button: button
 status_led: led

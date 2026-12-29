@@ -340,7 +340,7 @@ zone status in NV, wake by the pin, notification on change; builds for TLSR8258 
 `leak-sensor.yaml`), not flashed.
 Relay (`on_off` with start-up mode off/on/previous kept in NV, button toggle, status LED) and
 energy meter (BL0937; Electrical Measurement + Metering, energy total saved to NV every 100 Wh):
-`examples/plug-relay.yaml`, `plug-bl0937.yaml`. The BL0937 plug has the same Kconfig as the
+`examples/plug-relay.yaml`, `plug-bl0937-b1d2a0_b4b5d3.yaml`, `plug-bl0937-d7d2a5_b6b7c3.yaml`. The BL0937 plug has the same Kconfig as the
 `zbeacon-ts011f-bl0937` firmware (154892 vs 154472 bytes), not flashed.
 On/Off client switch (`on_off_switch`: toggle/on/off, optional release action; a pin wakes the device,
 the command goes to the binding) and several endpoints: `examples/battery-switch.yaml` (two buttons, two

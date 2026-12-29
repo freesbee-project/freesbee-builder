@@ -1,4 +1,4 @@
-# The pins of examples/plug-bl0937.yaml on an ESP32-H2 devkit.
+# The pins of examples/plug-bl0937-b1d2a0_b4b5d3.yaml on an ESP32-H2 devkit.
 chip: esp32h2
 pins:
   relay: GPIO12
