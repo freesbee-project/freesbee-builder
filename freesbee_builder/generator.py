@@ -228,8 +228,13 @@ def _kind_energy_meter(ctx: Ctx, c, spec, bus_label):
             raise ConfigError(f"component '{c.id}': {pname}: (a pin) is required for {c.type}")
         p, _ = ctx.gpio(ref)
         lines.append(f"\t\t{pname}-gpios = <&{p.node} {p.num} GPIO_ACTIVE_HIGH>;\n")
+    power_scale = c.model_extra.get("power_w_per_hz")
     for k, v in spec["props"].items():
-        lines.append(f"\t\t{v['dt']} = <{int(c.model_extra.get(k, v['default']))}>;\n")
+        value = c.model_extra.get(k, v["default"])
+        if k == "cf_pulses_per_kwh" and k not in c.model_extra and power_scale is not None:
+            # one pulse is power_w_per_hz watt-seconds, whatever the datasheet's pulses per kWh
+            value = round(3_600_000 / _ratio(c.id, "power_w_per_hz", power_scale))
+        lines.append(f"\t\t{v['dt']} = <{int(value)}>;\n")
     for k, v in spec.get("scales", {}).items():
         if k in c.model_extra:
             r = _ratio(c.id, k, c.model_extra[k])

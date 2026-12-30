@@ -540,7 +540,7 @@ def test_search_on_power_on_can_be_turned_off(tmp_path):
 def meter_overlay(tmp_path, **extra):
     d = yaml.safe_load((EX / "plug-bl0937-b1d2a0_b4b5d3.yaml").read_text())
     comp = next(c for c in d["components"] if c["type"] == "bl0937")
-    for k in ("voltage_v_per_hz", "current_a_per_hz", "power_w_per_hz"):
+    for k in ("voltage_v_per_hz", "current_a_per_hz", "power_w_per_hz", "cf_pulses_per_kwh"):
         comp.pop(k, None)
     comp.update(extra)
     render(Config.model_validate(d), tmp_path, EX)
@@ -553,6 +553,12 @@ def test_meter_scales_become_fractions(tmp_path):
     assert "voltage-mv-per-mhz = <110 861>;" in o
     assert "current-ma-per-mhz = <99 8000>;" in o
     assert "power-mw-per-mhz = <436 285>;" in o
+
+
+def test_meter_energy_pulses_follow_the_power_scale(tmp_path):
+    assert "cf-pulses-per-kwh = <2353211>;" in meter_overlay(tmp_path, power_w_per_hz="436/285")
+    assert "cf-pulses-per-kwh = <1000>;" in meter_overlay(tmp_path, power_w_per_hz=3.6,
+                                                          cf_pulses_per_kwh=1000)
 
 
 def test_meter_without_scales_keeps_the_resistors(tmp_path):

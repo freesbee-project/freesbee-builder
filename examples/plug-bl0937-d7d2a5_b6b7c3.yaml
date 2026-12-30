@@ -38,7 +38,7 @@ components:
     voltage_v_per_hz: 110/861
     current_a_per_hz: 99/8000
     power_w_per_hz: 436/285
-    cf_pulses_per_kwh: 3200
+    # The energy counts the CF pulses, a pulse is power_w_per_hz watt-seconds (2353211 per kWh).
 
 endpoints:
   - id: 1
