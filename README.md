@@ -19,7 +19,13 @@ Install and run:
     freesbee-builder validate examples/temp-humidity-sht30.yaml
     freesbee-builder generate examples/temp-humidity-sht30.yaml -o build
     freesbee-builder build examples/temp-humidity-sht30.yaml -o build \
-        --env-file ../zigbee-devices-firmware/scripts/env.local   # ZEPHYR_BASE, LLVM_TOOLCHAIN_PATH, ...
+        --env-file env.local
+
+The paths of the build tools (`ZEPHYR_BASE`, `ZEPHYR_EXTRA_MODULES`, `LLVM_TOOLCHAIN_PATH`, ...) come from the
+environment or from the file given with `--env-file`. Start from the example and fill it in (`env.local` is
+not in git):
+
+    cp env.example env.local
 
 Changing a board = editing `pins:`; changing the chip = `zigbee.chip:` (plus pins in that chip's names).
 A device file is for one board: the chip and the pins are in it, one name per pin.
@@ -151,7 +157,7 @@ from a template (`examples/`). A build is the CLI run as a subprocess, one at a 
 URLs, so it works behind Home Assistant's ingress.
 
     pip install -e '.[web]'
-    freesbee-builder dashboard ./devices --env-file ../zigbee-devices-firmware/scripts/env.local   # http://127.0.0.1:6053
+    freesbee-builder dashboard ./devices --env-file env.local   # http://127.0.0.1:6053
     docker run --rm -p 6053:6053 -v "$PWD":/config freesbee-builder dashboard /config --host 0.0.0.0
 
 It is the same image as the CLI's: started by the Supervisor (no arguments) it is the dashboard on port 8099.
