@@ -1,6 +1,6 @@
 name: tlsr8258
 board: tlsr8258_generic
-toolchain: tc32_llvm            # needs the TC32 LLVM, see README
+toolchain: tc32                 # TC32 LLVM or GCC (TC32_TOOLCHAIN), see README
 build: {driver: two_step}       # MCUboot loader, then the application as a slot-0 image
 ota: true
 snippet: tlsr8258-mcuboot

@@ -13,13 +13,14 @@ from pathlib import Path
 from .chip import ConfigError
 
 
-def _env(env_file: Path | None, toolchain: str = "tc32_llvm") -> dict:
-    """ZEPHYR_BASE, LLVM_TOOLCHAIN_PATH, ZEPHYR_EXTRA_MODULES, WEST, PYTHON, MCUBOOT_DIR.
+def _env(env_file: Path | None, toolchain: str = "tc32") -> dict:
+    """ZEPHYR_BASE, TC32_TOOLCHAIN, LLVM_TOOLCHAIN_PATH, TC32_GCC_PATH, ZEPHYR_EXTRA_MODULES, WEST, PYTHON, MCUBOOT_DIR.
     The environment wins over an env file ("export X=" or ': "${X:=...}"' lines of sh)."""
     env = dict(os.environ)
     if env_file and env_file.exists():
         names = ("ZEPHYR_BASE", "LLVM_TOOLCHAIN_PATH", "ZEPHYR_EXTRA_MODULES", "WEST", "PYTHON", "MCUBOOT_DIR",
-                 "ZEPHYR_SDK_INSTALL_DIR", "GNUARMEMB_TOOLCHAIN_PATH")
+                 "ZEPHYR_SDK_INSTALL_DIR", "GNUARMEMB_TOOLCHAIN_PATH",
+                 "TC32_TOOLCHAIN", "TC32_GCC_PATH")
         script = f'. "{env_file}"; ' + "; ".join(f'echo "{n}=${{{n}:-}}"' for n in names)
         out = subprocess.run(["sh", "-c", script], capture_output=True, text=True, check=True)
         for line in out.stdout.splitlines():
@@ -27,8 +28,12 @@ def _env(env_file: Path | None, toolchain: str = "tc32_llvm") -> dict:
             if v and k not in os.environ:
                 env[k] = v
     need = ["ZEPHYR_BASE", "ZEPHYR_EXTRA_MODULES"]
-    if toolchain == "tc32_llvm":
-        need.append("LLVM_TOOLCHAIN_PATH")
+    if toolchain == "tc32":
+        compiler = env.get("TC32_TOOLCHAIN") or "llvm"
+        if compiler not in ("llvm", "gcc"):
+            raise ConfigError(f"TC32_TOOLCHAIN must be llvm or gcc, not '{compiler}'")
+        env["TC32_TOOLCHAIN"] = compiler
+        need.append("LLVM_TOOLCHAIN_PATH" if compiler == "llvm" else "TC32_GCC_PATH")
     elif toolchain == "gnuarmemb":
         sdk = env.get("ZEPHYR_SDK_INSTALL_DIR")
         if sdk and (Path(sdk) / "gnu/arm-zephyr-eabi").is_dir():    # the SDK has the ARM toolchain: use it
@@ -72,17 +77,22 @@ def build(project: Path, out: Path, env_file: Path | None) -> list[Path]:
     if info["build"]["driver"] == "sysbuild":
         return _build_sysbuild(project, out, info, env, west)
     zb = env["ZEPHYR_BASE"]
-    env["ZEPHYR_TOOLCHAIN_VARIANT"] = "host"
+    if env["TC32_TOOLCHAIN"] == "gcc":
+        env["ZEPHYR_TOOLCHAIN_VARIANT"] = "cross-compile"
+        env["CROSS_COMPILE"] = str(Path(env["TC32_GCC_PATH"]) / "bin/tc32-elf-")
+        tc = []
+    else:
+        env["ZEPHYR_TOOLCHAIN_VARIANT"] = "host"
+        tc = ["-DTOOLCHAIN_VARIANT_COMPILER=llvm", f"-DLLVM_TOOLCHAIN_PATH={env['LLVM_TOOLCHAIN_PATH']}"]
     mcuboot = env.get("MCUBOOT_DIR") or subprocess.run(
         [west, "topdir"], cwd=zb, env=env, capture_output=True, text=True, check=True
     ).stdout.strip() + "/bootloader/mcuboot"
     env["MCUBOOT_DIR"] = mcuboot
-    tc = ["-DTOOLCHAIN_VARIANT_COMPILER=llvm", f"-DLLVM_TOOLCHAIN_PATH={env['LLVM_TOOLCHAIN_PATH']}"]
 
     loader = out / f"loader-{info['name']}"
     app = out / info["name"]
     run = lambda cmd: subprocess.run(cmd, cwd=zb, env=env, check=True)
-    run([west, "build", "-p", "auto", "-b", info["board"], "-d", str(loader),
+    run([west, "build", "-p", "always", "-b", info["board"], "-d", str(loader),
          f"{mcuboot}/boot/zephyr", "--", *tc,
          f"-DEXTRA_CONF_FILE={project / 'loader.conf'}",
          f"-DEXTRA_DTC_OVERLAY_FILE={project / 'loader.overlay'}"])

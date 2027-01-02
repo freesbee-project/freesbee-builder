@@ -27,6 +27,12 @@ not in git):
 
     cp env.example env.local
 
+The TLSR8258 builds with the TC32 LLVM (default) or with a `tc32-elf` GCC: set `TC32_TOOLCHAIN=gcc` and
+`TC32_GCC_PATH` (the directory with `bin/tc32-elf-gcc`), in the environment or in `env.local`. The Docker image
+has only the LLVM.
+
+    TC32_TOOLCHAIN=gcc freesbee-builder build examples/plug-relay.yaml -o build --env-file env.local
+
 Changing a board = editing `pins:`; changing the chip = `zigbee.chip:` (plus pins in that chip's names).
 A device file is for one board: the chip and the pins are in it, one name per pin.
 For tests and checks the same device file can be built on another board, `--board` giving the chip and the
@@ -235,7 +241,7 @@ Not done: the weekly schedule, the Time cluster, the other chips.
 ## Chips
 | Chip | Toolchain | Status |
 |---|---|---|
-| `tlsr8258` | TC32 LLVM (`LLVM_TOOLCHAIN_PATH`) | everything; MCUboot loader, OTA, sleepy end device |
+| `tlsr8258` | TC32 LLVM (`LLVM_TOOLCHAIN_PATH`) or TC32 GCC (`TC32_GCC_PATH`) | everything; MCUboot loader, OTA, sleepy end device |
 | `nrf52840` | GNU Arm Embedded (`GNUARMEMB_TOOLCHAIN_PATH`, default: where `arm-none-eabi-gcc` is) | sensors (I2C, SAADC on VDD), IAS, plugs and relays, switch, light (4 PWM channels), custom cluster; MCUboot, signed image, OTA file; SED deep sleep (System ON + RTC, RAM retained) |
 | `nrf52840_nicenano` | GNU Arm Embedded | nice!nano / Pro Micro nRF52840 target; SED deep sleep (System ON + RTC, RAM retained); direct UF2 image for the board bootloader; no MCUboot or OTA |
 | `esp32h2` | Zephyr SDK (`ZEPHYR_SDK_INSTALL_DIR`, default: the newest `~/zephyr-sdk-*`) | router and awake/sleepy end device: relays, plugs, custom clusters; SED deep sleep (RTC wake, reset on wake); MCUboot, signed image, OTA file; no ADC battery, no PWM yet |

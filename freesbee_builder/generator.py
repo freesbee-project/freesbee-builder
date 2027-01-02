@@ -1310,7 +1310,7 @@ def render(cfg: Config, out: Path, base: Path | None = None) -> dict:
 
     info = {"name": z.name, "chip": chip.name, "board": chip.board, "snippet": chip.d.get("snippet"),
             "flash": chip.d["flash"], "build": chip.d.get("build", {"driver": "two_step"}),
-            "toolchain": chip.d.get("toolchain", "tc32_llvm"), "ota": chip.d.get("ota", True), "version": z.version, "manufacturer_code": manufacturer_code,
+            "toolchain": chip.d.get("toolchain", "tc32"), "ota": chip.d.get("ota", True), "version": z.version, "manufacturer_code": manufacturer_code,
             "ota_image_type": ota_type}
     (out / "build_info.json").write_text(json.dumps(info, indent=2) + "\n")
     return info
